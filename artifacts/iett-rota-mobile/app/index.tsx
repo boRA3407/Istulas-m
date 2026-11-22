@@ -1,0 +1,526 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ActivityIndicator,
+  Alert,
+  Keyboard,
+  Linking,
+  Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+import { KeyboardAwareScrollViewCompat } from '@/components/KeyboardAwareScrollViewCompat';
+import { Ionicons } from '@expo/vector-icons';
+import * as Haptics from 'expo-haptics';
+import * as Location from 'expo-location';
+import {
+  getPlanJourneyQueryKey,
+  usePlanJourney,
+  type Place,
+  type PlanJourneyParams,
+} from '@workspace/api-client-react';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useColors } from '@/hooks/useColors';
+import { PlaceSearch } from '@/components/PlaceSearch';
+import { JourneyCard } from '@/components/JourneyCard';
+import { RouteMap } from '@/components/RouteMap';
+
+type Endpoint = 'from' | 'to';
+
+function makeLocationPlace(latitude: number, longitude: number, accuracy: number | null): Place {
+  const roundedAccuracy = Math.max(1, Math.round(accuracy ?? 0));
+  return {
+    id: `location:${latitude.toFixed(6)},${longitude.toFixed(6)}`,
+    name: 'Mevcut konum',
+    subtitle: `Konum doğruluğu yaklaşık ±${roundedAccuracy} m`,
+    kind: 'place',
+    mode: null,
+    latitude,
+    longitude,
+  };
+}
+
+function usePlannerModel() {
+  const [from, setFrom] = useState<Place | null>(null);
+  const [to, setTo] = useState<Place | null>(null);
+  const [selected, setSelected] = useState<number | null>(null);
+  const [swapRevision, setSwapRevision] = useState(0);
+  const same = !!from && !!to && from.latitude === to.latitude && from.longitude === to.longitude;
+  const params: PlanJourneyParams = {
+    fromLat: from?.latitude ?? 0,
+    fromLon: from?.longitude ?? 0,
+    toLat: to?.latitude ?? 0,
+    toLon: to?.longitude ?? 0,
+    fromName: from?.name ?? '',
+    toName: to?.name ?? '',
+    maxTransfers: 3,
+  };
+  const plan = usePlanJourney(params, {
+    query: {
+      enabled: !!from && !!to && !same,
+      queryKey: getPlanJourneyQueryKey(params),
+      refetchInterval: 60_000,
+    },
+  });
+  const journeys = useMemo(
+    () => (from && to && !same ? plan.data?.journeys ?? [] : []),
+    [from, to, same, plan.data?.journeys],
+  );
+
+  const setPlace = useCallback((endpoint: Endpoint, place: Place | null) => {
+    if (endpoint === 'from') setFrom(place);
+    else setTo(place);
+    setSelected(null);
+  }, []);
+
+  const swap = useCallback(() => {
+    Keyboard.dismiss();
+    setFrom(to);
+    setTo(from);
+    setSelected(null);
+    setSwapRevision((current) => current + 1);
+    void Haptics.selectionAsync().catch(() => undefined);
+  }, [from, to]);
+
+  return {
+    from,
+    to,
+    selected,
+    setSelected,
+    swapRevision,
+    setPlace,
+    swap,
+    same,
+    plan,
+    journeys,
+  };
+}
+
+function PlannerScreen({
+  model,
+  locate,
+  locating,
+  locationError,
+  canAskAgain,
+  locationPending,
+  onManualChange,
+}: {
+  model: ReturnType<typeof usePlannerModel>;
+  locate: (endpoint: Endpoint) => void;
+  locating: Record<Endpoint, boolean>;
+  locationError: string | null;
+  canAskAgain: boolean;
+  locationPending: boolean;
+  onManualChange: () => void;
+}) {
+  const colors = useColors();
+  const insets = useSafeAreaInsets();
+  const [expanded, setExpanded] = useState(true);
+  const { from, to, plan, journeys, selected, same } = model;
+  const activeJourney = selected == null ? null : journeys[selected] ?? null;
+  const contentPaddingTop = Platform.OS === 'web' ? insets.top + 67 : 8;
+  const contentPaddingBottom = insets.bottom + (Platform.OS === 'web' ? 34 : 18);
+
+  const choosePlace = (endpoint: Endpoint, place: Place | null) => {
+    onManualChange();
+    model.setPlace(endpoint, place);
+  };
+
+  let routeState: React.ReactNode;
+  if (same) {
+    routeState = <StatusState icon="swap-horizontal-outline" title="Başlangıç ve varış aynı yer" body="Farklı bir varış noktası seçin." />;
+  } else if (from && to && plan.isError) {
+    routeState = (
+      <StatusState
+        icon="cloud-offline-outline"
+        title="Rota alınamadı"
+        body="Bağlantınızı kontrol edip yeniden deneyin."
+        action={
+          <Pressable
+            testID="button-retry"
+            onPress={() => void plan.refetch()}
+            style={({ pressed }) => [styles.retryButton, { backgroundColor: colors.primary }, pressed && styles.pressed]}
+          >
+            <Ionicons name="refresh-outline" size={16} color={colors.primaryForeground} />
+            <Text style={[styles.retryLabel, { color: colors.primaryForeground }]}>Tekrar dene</Text>
+          </Pressable>
+        }
+      />
+    );
+  } else if (from && to && plan.isFetching && !plan.data) {
+    routeState = (
+      <View style={styles.loading}>
+        <ActivityIndicator color={colors.accent} />
+        <Text style={[styles.loadingText, { color: colors.mutedForeground }]}>En uygun güzergâhlar bulunuyor…</Text>
+      </View>
+    );
+  } else if (from && to && journeys.length === 0 && plan.data) {
+    routeState = (
+      <StatusState
+        icon="git-branch-outline"
+        title="Güzergâh bulunamadı"
+        body={plan.data.notice ?? 'Bu iki nokta arasında uygun bir sefer bulunamadı.'}
+      />
+    );
+  } else if (!from && !to) {
+    routeState = (
+      <StatusState
+        icon="navigate-outline"
+        title={locationPending ? 'Konumunuz alınıyor' : 'Nereden nereye?'}
+        body={locationPending ? 'Başlangıç noktasını haritaya ekliyoruz.' : 'Başlangıç ve varış noktalarını seçerek rota oluşturun.'}
+      />
+    );
+  } else if (from && !to) {
+    routeState = (
+      <StatusState
+        icon="search-outline"
+        title="Varış yerini seçin"
+        body="Uygun duraklarla en erken varış rotası hesaplanır."
+      />
+    );
+  } else {
+    routeState = (
+      <StatusState
+        icon="navigate-outline"
+        title="Başlangıç yerini seçin"
+        body="Konumunuzu kullanın veya bir adres ya da durak arayın."
+      />
+    );
+  }
+
+  return (
+    <View style={[styles.root, { backgroundColor: colors.background }]}>
+      <RouteMap from={from} to={to} journeys={journeys} selectedIndex={selected ?? -1} />
+      <View
+        style={[
+          styles.sheet,
+          {
+            maxHeight: expanded ? '79%' : '39%',
+            backgroundColor: colors.background,
+            borderColor: colors.border,
+            shadowColor: colors.foreground,
+          },
+        ]}
+      >
+        <KeyboardAwareScrollViewCompat
+          style={styles.sheetScroll}
+          contentContainerStyle={{
+            paddingTop: contentPaddingTop,
+            paddingBottom: contentPaddingBottom,
+            paddingHorizontal: 16,
+          }}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+          bottomOffset={20}
+          showsVerticalScrollIndicator={false}
+        >
+          <Pressable
+            testID="button-toggle-sheet"
+            accessibilityRole="button"
+            accessibilityLabel={expanded ? 'Paneli küçült' : 'Paneli büyüt'}
+            onPress={() => setExpanded((current) => !current)}
+            style={styles.handleArea}
+          >
+            <View style={[styles.handle, { backgroundColor: colors.border }]} />
+          </Pressable>
+
+          <View style={styles.header}>
+            <View>
+              <Text style={[styles.logo, { color: colors.foreground }]}>
+                İETT <Text style={{ color: colors.accent }}>Rota</Text>
+              </Text>
+              <Text style={[styles.kicker, { color: colors.mutedForeground }]}>İSTANBUL TOPLU TAŞIMA</Text>
+            </View>
+            <Pressable
+              testID="button-swap"
+              accessibilityRole="button"
+              accessibilityLabel="Başlangıç ve varış yerlerini değiştir"
+              onPress={model.swap}
+              style={({ pressed }) => [
+                styles.swapButton,
+                { borderColor: colors.border, backgroundColor: colors.card },
+                pressed && styles.pressed,
+              ]}
+            >
+              <Ionicons name="swap-vertical-outline" size={20} color={colors.primary} />
+            </Pressable>
+          </View>
+
+          <View style={styles.searchStack}>
+            <PlaceSearch
+              key={`from-${model.swapRevision}`}
+              label="Nereden"
+              kind="from"
+              value={from}
+              onChange={(place) => choosePlace('from', place)}
+              onLocate={() => locate('from')}
+              locating={locating.from}
+            />
+            <PlaceSearch
+              key={`to-${model.swapRevision}`}
+              label="Nereye"
+              kind="to"
+              value={to}
+              onChange={(place) => choosePlace('to', place)}
+              onLocate={() => locate('to')}
+              locating={locating.to}
+            />
+          </View>
+
+          {locationError && (
+            <View style={[styles.locationError, { backgroundColor: colors.card, borderColor: colors.border }]}>
+              <Ionicons name="location-outline" size={17} color={colors.destructive} />
+              <Text testID="error-location" style={[styles.locationErrorText, { color: colors.destructive }]}>
+                {locationError}
+              </Text>
+              {!canAskAgain && Platform.OS !== 'web' && (
+                <Pressable
+                  testID="button-open-settings"
+                  accessibilityRole="button"
+                  onPress={() => void Linking.openSettings().catch(() => Alert.alert('Ayarlar açılamadı', 'Konum iznini cihaz ayarlarından değiştirebilirsiniz.'))}
+                  style={({ pressed }) => [styles.settingsButton, pressed && styles.pressed]}
+                >
+                  <Text style={[styles.settingsText, { color: colors.primary }]}>Ayarlar</Text>
+                </Pressable>
+              )}
+            </View>
+          )}
+
+          {from && to && (
+            <View style={[styles.resultsHeader, { borderTopColor: colors.border }]}>
+              <View>
+                <Text style={[styles.resultsTitle, { color: colors.foreground }]}>
+                  {journeys.length ? `${journeys.length} rota alternatifi` : 'Rota seçenekleri'}
+                </Text>
+                <Text style={[styles.resultsSubtitle, { color: colors.mutedForeground }]}>En erken varış önce · en fazla 3 seçenek</Text>
+              </View>
+              {plan.isFetching && <ActivityIndicator size="small" color={colors.accent} />}
+            </View>
+          )}
+
+          {from && to && journeys.length > 0
+            ? journeys.map((journey, index) => (
+                <JourneyCard
+                  key={`${journey.departureDateTime}-${index}`}
+                  journey={journey}
+                  index={index}
+                  selected={index === selected}
+                  onSelect={() => model.setSelected((current) => current === index ? null : index)}
+                />
+              ))
+            : routeState}
+
+          {!!plan.data?.notice && (
+            <Text style={[styles.notice, { color: colors.mutedForeground }]}>{plan.data.notice}</Text>
+          )}
+          <Text style={[styles.attribution, { color: colors.mutedForeground }]}>
+            Sefer saatleri planlıdır · Harita © OpenStreetMap
+          </Text>
+        </KeyboardAwareScrollViewCompat>
+      </View>
+
+      {activeJourney && (
+        <View style={[styles.mapHint, { backgroundColor: colors.card, borderColor: colors.border }]}>
+          <Ionicons name="map-outline" size={14} color={colors.primary} />
+          <Text style={[styles.mapHintText, { color: colors.foreground }]} numberOfLines={1}>
+            {activeJourney.departureTime}–{activeJourney.arrivalTime} güzergâhı haritada
+          </Text>
+        </View>
+      )}
+    </View>
+  );
+}
+
+function StatusState({
+  icon,
+  title,
+  body,
+  action,
+}: {
+  icon: React.ComponentProps<typeof Ionicons>['name'];
+  title: string;
+  body?: string;
+  action?: React.ReactNode;
+}) {
+  const colors = useColors();
+  return (
+    <View style={[styles.statusState, { backgroundColor: colors.card, borderColor: colors.border }]}>
+      <View style={[styles.statusIcon, { backgroundColor: colors.secondary }]}>
+        <Ionicons name={icon} size={21} color={colors.primary} />
+      </View>
+      <Text style={[styles.statusTitle, { color: colors.foreground }]}>{title}</Text>
+      {!!body && <Text style={[styles.statusBody, { color: colors.mutedForeground }]}>{body}</Text>}
+      {action}
+    </View>
+  );
+}
+
+function NativePlanner() {
+  const model = usePlannerModel();
+  const [permission, requestPermission] = Location.useForegroundPermissions();
+  const [locating, setLocating] = useState<Record<Endpoint, boolean>>({ from: false, to: false });
+  const [locationError, setLocationError] = useState<string | null>(null);
+  const [canAskAgain, setCanAskAgain] = useState(true);
+  const initialAttempt = useRef(false);
+  const manualOriginChange = useRef(false);
+
+  const locate = useCallback(async (endpoint: Endpoint, initial = false) => {
+    setLocationError(null);
+    setLocating((current) => ({ ...current, [endpoint]: true }));
+    try {
+      const currentPermission = permission?.granted ? permission : await requestPermission();
+      setCanAskAgain(currentPermission.canAskAgain);
+      if (!currentPermission.granted) {
+        setLocationError(
+          currentPermission.canAskAgain
+            ? 'Konum izni verilmedi. Konum simgesine dokunup tekrar deneyin.'
+            : 'Konum izni kapalı. Cihaz ayarlarından İETT Rota için konum izni verin.',
+        );
+        return;
+      }
+      const position = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High });
+      if (initial && (endpoint === 'from' && manualOriginChange.current)) return;
+      model.setPlace(endpoint, makeLocationPlace(
+        position.coords.latitude,
+        position.coords.longitude,
+        position.coords.accuracy,
+      ));
+      setLocationError(null);
+    } catch {
+      setLocationError('Konum alınamadı. Cihazınızın konum ayarlarını kontrol edip tekrar deneyin.');
+    } finally {
+      setLocating((current) => ({ ...current, [endpoint]: false }));
+    }
+  }, [model.setPlace, permission, requestPermission]);
+
+  useEffect(() => {
+    if (!permission || initialAttempt.current) return;
+    initialAttempt.current = true;
+    void locate('from', true);
+  }, [permission, locate]);
+
+  return (
+    <PlannerScreen
+      model={model}
+      locate={(endpoint) => void locate(endpoint)}
+      locating={locating}
+      locationError={locationError}
+      canAskAgain={canAskAgain}
+      locationPending={locating.from}
+      onManualChange={() => { manualOriginChange.current = true; setLocationError(null); }}
+    />
+  );
+}
+
+function WebPlanner() {
+  const model = usePlannerModel();
+  const [locating, setLocating] = useState<Record<Endpoint, boolean>>({ from: false, to: false });
+  const [locationError, setLocationError] = useState<string | null>(null);
+  const initialAttempt = useRef(false);
+  const manualOriginChange = useRef(false);
+
+  const locate = useCallback((endpoint: Endpoint, initial = false) => {
+    setLocationError(null);
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      setLocationError('Bu tarayıcı konum almayı desteklemiyor.');
+      return;
+    }
+    setLocating((current) => ({ ...current, [endpoint]: true }));
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        if (initial && endpoint === 'from' && manualOriginChange.current) {
+          setLocating((current) => ({ ...current, [endpoint]: false }));
+          return;
+        }
+        model.setPlace(endpoint, makeLocationPlace(
+          position.coords.latitude,
+          position.coords.longitude,
+          position.coords.accuracy,
+        ));
+        setLocationError(null);
+        setLocating((current) => ({ ...current, [endpoint]: false }));
+      },
+      (error) => {
+        setLocationError(
+          error.code === error.PERMISSION_DENIED
+            ? 'Konum izni verilmedi. Nereden alanındaki konum simgesinden yeniden deneyin.'
+            : error.code === error.TIMEOUT
+              ? 'Konum alınırken zaman aşımına uğradı. Tekrar deneyin.'
+              : 'Konum alınamadı. Cihazınızın konum ayarlarını kontrol edin.',
+        );
+        setLocating((current) => ({ ...current, [endpoint]: false }));
+      },
+      { enableHighAccuracy: true, timeout: 12_000, maximumAge: 0 },
+    );
+  }, [model.setPlace]);
+
+  useEffect(() => {
+    if (initialAttempt.current) return;
+    initialAttempt.current = true;
+    locate('from', true);
+  }, [locate]);
+
+  return (
+    <PlannerScreen
+      model={model}
+      locate={(endpoint) => locate(endpoint)}
+      locating={locating}
+      locationError={locationError}
+      canAskAgain
+      locationPending={locating.from}
+      onManualChange={() => { manualOriginChange.current = true; setLocationError(null); }}
+    />
+  );
+}
+
+export default function Planner() {
+  return Platform.OS === 'web' ? <WebPlanner /> : <NativePlanner />;
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1 },
+  sheet: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    borderTopLeftRadius: 25,
+    borderTopRightRadius: 25,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    overflow: 'hidden',
+    shadowColor: '#0c2231',
+    shadowOpacity: 0.14,
+    shadowRadius: 18,
+    shadowOffset: { width: 0, height: -5 },
+    elevation: 12,
+  },
+  sheetScroll: { flexGrow: 0 },
+  handleArea: { alignItems: 'center', paddingTop: 3, paddingBottom: 11 },
+  handle: { width: 36, height: 4, borderRadius: 3 },
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 },
+  logo: { fontSize: 22, fontFamily: 'BricolageGrotesque_800ExtraBold' },
+  kicker: { marginTop: 1, fontSize: 9, letterSpacing: 1.35, fontFamily: 'BricolageGrotesque_600SemiBold' },
+  swapButton: { width: 39, height: 39, borderRadius: 20, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  searchStack: { gap: 7 },
+  locationError: { marginTop: 8, borderWidth: 1, borderRadius: 11, flexDirection: 'row', alignItems: 'center', gap: 7, paddingHorizontal: 10, paddingVertical: 8 },
+  locationErrorText: { flex: 1, fontSize: 11, lineHeight: 15 },
+  settingsButton: { paddingHorizontal: 3, paddingVertical: 5 },
+  settingsText: { fontSize: 11, fontFamily: 'BricolageGrotesque_700Bold' },
+  resultsHeader: { borderTopWidth: StyleSheet.hairlineWidth, marginTop: 14, paddingTop: 12, marginBottom: 8, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  resultsTitle: { fontSize: 16, fontFamily: 'BricolageGrotesque_800ExtraBold' },
+  resultsSubtitle: { marginTop: 1, fontSize: 10 },
+  statusState: { alignItems: 'center', borderWidth: 1, borderRadius: 16, paddingHorizontal: 16, paddingVertical: 18, marginTop: 12 },
+  statusIcon: { width: 42, height: 42, borderRadius: 15, alignItems: 'center', justifyContent: 'center', marginBottom: 7 },
+  statusTitle: { fontSize: 15, textAlign: 'center', fontFamily: 'BricolageGrotesque_700Bold' },
+  statusBody: { marginTop: 4, maxWidth: 280, fontSize: 12, lineHeight: 17, textAlign: 'center' },
+  retryButton: { marginTop: 12, minHeight: 38, borderRadius: 20, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, paddingHorizontal: 15 },
+  retryLabel: { fontSize: 12, fontFamily: 'BricolageGrotesque_700Bold' },
+  loading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 9, paddingVertical: 20 },
+  loadingText: { fontSize: 12 },
+  notice: { marginTop: 9, fontSize: 10, lineHeight: 15 },
+  attribution: { marginTop: 13, fontSize: 9, textAlign: 'center' },
+  mapHint: { position: 'absolute', top: Platform.OS === 'web' ? 70 : 54, left: 15, right: 15, minHeight: 32, borderWidth: 1, borderRadius: 20, paddingHorizontal: 11, flexDirection: 'row', alignItems: 'center', gap: 6 },
+  mapHintText: { flex: 1, fontSize: 10, fontFamily: 'BricolageGrotesque_600SemiBold' },
+  pressed: { opacity: 0.65 },
+});
