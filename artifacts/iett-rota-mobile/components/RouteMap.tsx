@@ -23,6 +23,11 @@ function segmentMidpoint(coordinates: LatLng[]): LatLng | null {
   };
 }
 
+function mapPointsForLeg(leg: Journey['legs'][number]) {
+  if (leg.type === 'transit' && leg.mode === 'metrobus') return leg.path;
+  return leg.roadGeometry?.length ? leg.roadGeometry : leg.path;
+}
+
 const ISTANBUL_REGION = {
   latitude: 41.01,
   longitude: 28.97,
@@ -53,7 +58,7 @@ export function RouteMap({
   const selected = journeys[selectedIndex] ?? null;
   const routePoints = useMemo<LatLng[]>(
     () => selected?.legs.flatMap((leg) => {
-      const points = leg.roadGeometry?.length ? leg.roadGeometry : leg.path;
+      const points = mapPointsForLeg(leg);
       return points.map((point) => ({
         latitude: point.latitude,
         longitude: point.longitude,
@@ -123,7 +128,7 @@ export function RouteMap({
           zIndex={1}
         />
         {selected?.legs.map((leg, index) => {
-          const points = leg.roadGeometry?.length ? leg.roadGeometry : leg.path;
+          const points = mapPointsForLeg(leg);
           const coordinates = points.map((point) => ({
             latitude: point.latitude,
             longitude: point.longitude,

@@ -703,7 +703,7 @@ function buildJourney(
       stopCount: alightPos - boardPos,
       path: route.stops.slice(boardPos, alightPos + 1).map(stopPoint),
       roadGeometry: null,
-      geometryStatus: route.mode === "bus" || route.mode === "metrobus" ? "stops" : "not_applicable",
+      geometryStatus: route.mode === "bus" ? "stops" : "not_applicable",
     });
     prevEnd = times.endMs;
   }

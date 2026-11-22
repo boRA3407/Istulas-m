@@ -1,6 +1,6 @@
 import type { GeometryStatus, JourneyCoordinate, JourneyLeg, JourneyResult } from "./journey";
 
-type RouterProfile = "routed-car" | "routed-foot";
+type RouterProfile = "routed-car";
 type GeometryCacheEntry = { expiresAt: number; coordinates: JourneyCoordinate[] | null };
 
 const CACHE_MAX = 500;
@@ -17,8 +17,6 @@ let lastRouterRequestAt = 0;
 
 function profileForMode(mode: JourneyLeg["mode"]): RouterProfile | null {
   if (mode === "bus") return "routed-car";
-  // The car profile cannot follow the dedicated Metrobus corridor and makes large detours.
-  if (mode === "metrobus") return "routed-foot";
   return null;
 }
 

@@ -127,8 +127,15 @@ function PlannerScreen({
   const sheetTranslation = useRef(new Animated.Value(0)).current;
   const { from, to, plan, journeys, selected, same } = model;
   const activeJourney = selected == null ? null : journeys[selected] ?? null;
-  const hasRoadGeometry = activeJourney?.legs.some((leg) => leg.geometryStatus === 'routed') ?? false;
-  const hasRoadGeometryFallback = activeJourney?.legs.some((leg) => leg.geometryStatus === 'stops') ?? false;
+  const hasRoadGeometry = activeJourney?.legs.some(
+    (leg) => leg.type === 'transit' && leg.mode !== 'metrobus' && leg.geometryStatus === 'routed',
+  ) ?? false;
+  const hasRoadGeometryFallback = activeJourney?.legs.some(
+    (leg) => leg.type === 'transit' && leg.mode !== 'metrobus' && leg.geometryStatus === 'stops',
+  ) ?? false;
+  const hasStopLinkedMetrobus = activeJourney?.legs.some(
+    (leg) => leg.type === 'transit' && leg.mode === 'metrobus',
+  ) ?? false;
   const contentPaddingTop = Platform.OS === 'web' ? insets.top + 67 : 8;
   const contentPaddingBottom = insets.bottom + (Platform.OS === 'web' ? 34 : 18);
 
@@ -401,17 +408,25 @@ function PlannerScreen({
             <Text style={[styles.mapHintMeta, { color: colors.mutedForeground }]} numberOfLines={1}>
               {activeJourney.transfers === 0 ? 'Aktarmasız' : `${activeJourney.transfers} aktarma`} · yaklaşık {formatDistance(activeJourney.walkMeters)} yürüme
             </Text>
-            {(hasRoadGeometry || hasRoadGeometryFallback) && (
+            {hasRoadGeometryFallback && (
               <Text
                 style={[
                   styles.mapHintStatus,
-                  { color: hasRoadGeometryFallback ? colors.destructive : colors.mutedForeground },
+                  { color: colors.destructive },
                 ]}
                 numberOfLines={1}
               >
-                {hasRoadGeometryFallback
-                  ? 'Yol ağı bulunamadı; duraklar yaklaşık bağlandı.'
-                  : 'Yol çizgisi durak sırasına göre yaklaşık.'}
+                Otobüs yol ağı bulunamadı; duraklar yaklaşık bağlandı.
+              </Text>
+            )}
+            {hasRoadGeometry && (
+              <Text style={[styles.mapHintStatus, { color: colors.mutedForeground }]} numberOfLines={1}>
+                Otobüs çizgisi yol ağına yaklaşık oturtuldu.
+              </Text>
+            )}
+            {hasStopLinkedMetrobus && (
+              <Text style={[styles.mapHintStatus, { color: colors.mutedForeground }]} numberOfLines={1}>
+                Metrobüs durakları sırayla düz çizgiyle bağlandı.
               </Text>
             )}
           </View>

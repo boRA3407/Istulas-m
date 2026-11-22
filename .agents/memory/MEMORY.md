@@ -1,4 +1,4 @@
 - [İETT GTFS data source quirks](iett-gtfs-data.md) — offline snapshot because İBB is geo-blocked; mojibake repair, sparse stop times, Orval Params collision.
 - [Map tile provider](map-tiles.md) — CARTO Voyager raster tiles are watermarked "API KEY REQUIRED"; use OSM standard tiles.
 - [Metro and ferry data sources](metro-ferry-data-sources.md) — reachable Metro İstanbul API, Şehir Hatları only via webFetch, out-of-scope operators, ferry return-direction gap.
-- [Stop-ordered route geometry](road-routing.md) — cache OSM routes through ordered stops; Metrobus uses foot routing and its road-line rendering must stay unchanged.
+- [Stop-ordered route geometry](road-routing.md) — regular buses use cached road routes; Metrobus is drawn as straight, ordered stop-to-stop segments.

@@ -3,8 +3,8 @@ name: Stop-ordered route geometry
 description: Limits and profile choices when drawing IETT bus paths on a road map
 ---
 
-Use ordered GTFS stop coordinates as mandatory waypoints when reconstructing bus route lines; the IETT GTFS snapshot does not include official line shapes, so the result is an approximation, not an official route trace. Do not change the existing road-line rendering for Metrobus when adding stop markers or updating other routes.
+The IETT GTFS snapshot does not include official line shapes. For regular buses, use ordered GTFS stop coordinates as mandatory waypoints when reconstructing approximate road lines. Draw Metrobus as straight segments through its ordered GTFS stops; do not road-route it.
 
-**Why:** The public car-routing profile produced large detours for Metrobus stops on its dedicated corridor; the foot-network profile followed the same stop sequence with a much shorter path. The user also explicitly asked to keep Metrobus road-line rendering unchanged.
+**Why:** Road routing made Metrobus paths look broken, and the user chose stop-to-stop lines because Metrobus does not need to align with the road.
 
-**How to apply:** Cache route geometry by the ordered stop sequence, use car routing for regular buses and foot routing for Metrobus, preserve the Metrobus line while adding separate stop markers, and explicitly label the approximation and any stop-to-stop fallback.
+**How to apply:** Cache OSM geometry by ordered stop sequence for regular buses only. For Metrobus, render `path` stop coordinates directly, keep stop markers at those same coordinates, and label the straight-line representation.
