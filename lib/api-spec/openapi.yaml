@@ -4,8 +4,9 @@ info:
   title: Api
   version: 0.1.0
   description: |
-    İETT (İstanbul otobüs ve metrobüs) durak, hat ve planlanan sefer saatleri API'si.
-    Veri kaynağı İBB Açık Veri Portalı'ndaki İETT GTFS dosyalarıdır. Canlı araç konumu içermez.
+    İstanbul toplu taşıma (İETT otobüs ve metrobüs, Metro İstanbul metro/tramvay/füniküler/teleferik,
+    Şehir Hatları vapurları) durak, hat ve planlanan sefer saatleri API'si.
+    Veri kaynakları `GET /meta` içinde listelenir. Canlı araç konumu içermez.
     Saatler Europe/Istanbul (UTC+03:00) saatindedir.
 servers:
   - url: /api
@@ -316,7 +317,7 @@ paths:
     get:
       operationId: planTrip
       tags: [plan]
-      summary: İki durak arası aktarmasız otobüs seçenekleri
+      summary: İki durak arası aktarmasız yolculuk seçenekleri
       description: |
         Başlangıç (`from`) ve varış (`to`) durak kodları için, her iki noktanın `radius` metre
         çevresindeki duraklardan geçen aktarmasız hatları bulur. Her hat için güzergâh üzerinde
@@ -330,13 +331,13 @@ paths:
         - name: from
           in: query
           required: true
-          description: Başlangıç durağının İETT durak kodu
+          description: Başlangıç durağının kodu
           schema:
             type: string
         - name: to
           in: query
           required: true
-          description: Varış durağının İETT durak kodu
+          description: Varış durağının kodu
           schema:
             type: string
         - name: at
@@ -398,7 +399,7 @@ components:
       name: code
       in: path
       required: true
-      description: İETT durak kodu (ör. `113252`)
+      description: Durak kodu (İETT durağı için ör. `113252`, metro istasyonu için `MET-…`, vapur iskelesi için `VAP-…`)
       schema:
         type: string
     LineCode:
@@ -446,22 +447,59 @@ components:
           type: string
       required:
         - error
-    DatasetInfo:
+    Mode:
+      type: string
+      enum: [bus, metrobus, metro, tram, funicular, cablecar, ferry]
+      description: Ulaşım türü (otobüs, metrobüs, metro, tramvay, füniküler, teleferik, vapur)
+    DataSource:
       type: object
       properties:
-        sourceName:
+        name:
           type: string
-        sourceUrl:
+        url:
           type: string
         snapshotDate:
           type: string
-          description: Verinin indirildiği tarih (YYYY-MM-DD)
+          description: Verinin indirildiği/oluşturulduğu tarih (YYYY-MM-DD)
         validFrom:
           type: string
-          description: Çizelgenin geçerlilik başlangıcı (YYYY-MM-DD)
+          description: Kaynağın çizelge geçerlilik başlangıcı (YYYY-MM-DD)
         validTo:
           type: string
-          description: Çizelgenin geçerlilik sonu (YYYY-MM-DD)
+          description: Kaynağın çizelge geçerlilik sonu (YYYY-MM-DD)
+        modes:
+          type: array
+          items:
+            $ref: "#/components/schemas/Mode"
+        stopCount:
+          type: integer
+        lineCount:
+          type: integer
+        tripCount:
+          type: integer
+      required:
+        - name
+        - url
+        - snapshotDate
+        - validFrom
+        - validTo
+        - modes
+        - stopCount
+        - lineCount
+        - tripCount
+    DatasetInfo:
+      type: object
+      properties:
+        sources:
+          type: array
+          items:
+            $ref: "#/components/schemas/DataSource"
+        validFrom:
+          type: string
+          description: Kaynakların kapsadığı en erken tarih (YYYY-MM-DD)
+        validTo:
+          type: string
+          description: Kaynakların kapsadığı en geç tarih (YYYY-MM-DD)
         timezone:
           type: string
         serverTime:
@@ -477,9 +515,7 @@ components:
           items:
             type: string
       required:
-        - sourceName
-        - sourceUrl
-        - snapshotDate
+        - sources
         - validFrom
         - validTo
         - timezone
@@ -493,16 +529,18 @@ components:
       properties:
         code:
           type: string
-          description: İETT durak kodu
+          description: Durak kodu (İETT durak kodu, `MET-…` metro istasyonu, `VAP-…` vapur iskelesi)
         name:
           type: string
         direction:
           type: ["string", "null"]
-          description: Durağın baktığı yön (ör. `KARTAL`)
+          description: Durağın baktığı yön (ör. `KARTAL`); metro istasyonlarında hat adı, iskelelerde `Vapur`
         latitude:
           type: number
         longitude:
           type: number
+        mode:
+          $ref: "#/components/schemas/Mode"
         distanceMeters:
           type: ["integer", "null"]
           description: Konum araması yapıldıysa verilen noktaya uzaklık
@@ -512,6 +550,7 @@ components:
         - direction
         - latitude
         - longitude
+        - mode
         - distanceMeters
     StopList:
       type: object
@@ -536,6 +575,8 @@ components:
       properties:
         lineCode:
           type: string
+        mode:
+          $ref: "#/components/schemas/Mode"
         routeName:
           type: string
         headsign:
@@ -545,6 +586,7 @@ components:
           description: GTFS yön bilgisi (0 veya 1), yoksa null
       required:
         - lineCode
+        - mode
         - routeName
         - headsign
         - direction
@@ -561,6 +603,8 @@ components:
           type: number
         longitude:
           type: number
+        mode:
+          $ref: "#/components/schemas/Mode"
         lines:
           type: array
           items:
@@ -571,12 +615,15 @@ components:
         - direction
         - latitude
         - longitude
+        - mode
         - lines
     Departure:
       type: object
       properties:
         lineCode:
           type: string
+        mode:
+          $ref: "#/components/schemas/Mode"
         routeName:
           type: string
         headsign:
@@ -599,6 +646,7 @@ components:
           type: string
       required:
         - lineCode
+        - mode
         - routeName
         - headsign
         - direction
@@ -630,6 +678,8 @@ components:
       properties:
         lineCode:
           type: string
+        mode:
+          $ref: "#/components/schemas/Mode"
         routeName:
           type: string
         headsign:
@@ -648,6 +698,7 @@ components:
           type: string
       required:
         - lineCode
+        - mode
         - routeName
         - headsign
         - direction
@@ -686,6 +737,8 @@ components:
       properties:
         code:
           type: string
+        mode:
+          $ref: "#/components/schemas/Mode"
         variantCount:
           type: integer
         headsigns:
@@ -694,6 +747,7 @@ components:
             type: string
       required:
         - code
+        - mode
         - variantCount
         - headsigns
     LineList:
@@ -762,12 +816,15 @@ components:
       properties:
         code:
           type: string
+        mode:
+          $ref: "#/components/schemas/Mode"
         variants:
           type: array
           items:
             $ref: "#/components/schemas/LineVariant"
       required:
         - code
+        - mode
         - variants
     TimetableEntry:
       type: object
@@ -903,6 +960,8 @@ components:
       properties:
         lineCode:
           type: string
+        mode:
+          $ref: "#/components/schemas/Mode"
         routeName:
           type: string
         headsign:
@@ -927,6 +986,7 @@ components:
             $ref: "#/components/schemas/PlanDeparture"
       required:
         - lineCode
+        - mode
         - routeName
         - headsign
         - direction

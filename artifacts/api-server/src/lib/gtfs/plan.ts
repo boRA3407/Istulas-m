@@ -157,7 +157,11 @@ export function planTrip(from: Stop, to: Stop, atMs: number, params: PlanParams)
     }
     if (departures.length === 0) continue;
     departures.sort((a, b) => a.absMs - b.absMs || naturalSort(a.tripId, b.tripId));
-    const kept = departures.slice(0, params.departuresPerLine);
+    // Çevrim hatlarında aynı yolculuk birden fazla güzergâh varyantında geçebilir; aynı kalkış/varış bir kez gösterilir.
+    const unique = departures.filter(
+      (d, i) => i === 0 || d.absMs !== departures[i - 1]!.absMs || d.arrivalMs !== departures[i - 1]!.arrivalMs,
+    );
+    const kept = unique.slice(0, params.departuresPerLine);
     options.push({
       pair: representative,
       departures: kept,
@@ -176,7 +180,7 @@ export function planTrip(from: Stop, to: Stop, atMs: number, params: PlanParams)
   if (options.length === 0) {
     if (!anyService) notice = `Bu tarih için çizelge yok. ${coverageNotice(ds)}`;
     else if (candidateLines === 0) {
-      notice = `Bu iki durak arasında (${params.radius} m çevresinde) aktarmasız otobüs bulunamadı. Yolculuk aktarma gerektiriyor olabilir.`;
+      notice = `Bu iki durak arasında (${params.radius} m çevresinde) aktarmasız sefer bulunamadı. Yolculuk aktarma gerektiriyor olabilir.`;
     } else notice = "Bu güzergâh için yaklaşan planlanan sefer bulunamadı.";
   }
 
@@ -207,6 +211,7 @@ export function planTrip(from: Stop, to: Stop, atMs: number, params: PlanParams)
         );
       return {
         lineCode: route.line,
+        mode: route.mode,
         routeName: route.name,
         headsign: route.headsign,
         direction: route.direction,

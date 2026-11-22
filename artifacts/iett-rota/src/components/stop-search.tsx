@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useListStops, getListStopsQueryKey, type Stop } from '@workspace/api-client-react';
 import { X, Loader2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { MODE_INFO, showStopCode, stopSubtitle } from '@/lib/mode';
 
 export function StopSearch({
   label,
@@ -93,7 +94,8 @@ export function StopSearch({
           />
           {value && !open && (
             <div className="truncate font-mono text-[11px] text-muted-foreground" data-testid={`text-${id}-meta`}>
-              {value.direction ? `${value.direction} yönü · ` : ''}#{value.code}
+              {value.mode === 'bus' && value.direction ? `${value.direction} yönü` : stopSubtitle(value)}
+              {showStopCode(value.code) ? ` · #${value.code}` : ''}
             </div>
           )}
         </div>
@@ -126,26 +128,44 @@ export function StopSearch({
               ))}
             </div>
           )}
-          {items.map((s, i) => (
-            <button
-              key={s.code}
-              data-testid={`option-stop-${s.code}`}
-              onMouseEnter={() => setHi(i)}
-              onClick={() => pick(s)}
-              className={cn(
-                'flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left transition-colors',
-                hi === i ? 'bg-secondary' : '',
-              )}
-            >
-              <div className="min-w-0 flex-1">
-                <div className="truncate text-sm font-semibold">{s.name}</div>
-                <div className="truncate text-xs text-muted-foreground">
-                  {s.direction ? <>yön <span className="font-semibold text-foreground/80">{s.direction}</span></> : 'yön bilgisi yok'}
+          {items.map((s, i) => {
+            const info = MODE_INFO[s.mode];
+            const Icon = info.icon;
+            return (
+              <button
+                key={s.code}
+                data-testid={`option-stop-${s.code}`}
+                onMouseEnter={() => setHi(i)}
+                onClick={() => pick(s)}
+                className={cn(
+                  'flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left transition-colors',
+                  hi === i ? 'bg-secondary' : '',
+                )}
+              >
+                <span
+                  className="grid h-7 w-7 shrink-0 place-items-center rounded-md text-white"
+                  style={{ backgroundColor: info.color }}
+                  title={info.label}
+                  data-testid={`icon-stop-mode-${s.code}`}
+                >
+                  <Icon className="h-4 w-4" />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-sm font-semibold">{s.name}</div>
+                  <div className="truncate text-xs text-muted-foreground">
+                    {s.mode === 'bus' && s.direction ? (
+                      <>yön <span className="font-semibold text-foreground/80">{s.direction}</span></>
+                    ) : (
+                      stopSubtitle(s)
+                    )}
+                  </div>
                 </div>
-              </div>
-              <span className="shrink-0 rounded-md bg-muted px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground">#{s.code}</span>
-            </button>
-          ))}
+                {showStopCode(s.code) && (
+                  <span className="shrink-0 rounded-md bg-muted px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground">#{s.code}</span>
+                )}
+              </button>
+            );
+          })}
           {data && data.total > items.length && (
             <div className="px-3 py-2 text-[11px] text-muted-foreground">
               {data.total} sonuçtan ilk {items.length} gösteriliyor. Daha net için kodu yazın.

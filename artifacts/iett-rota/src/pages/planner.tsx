@@ -11,6 +11,7 @@ import { RouteMap } from '@/components/route-map';
 import { StopSearch } from '@/components/stop-search';
 import { OptionCard } from '@/components/option-card';
 import { cn } from '@/lib/utils';
+import { MODE_INFO } from '@/lib/mode';
 
 function errMsg(e: unknown): { status?: number; text: string } {
   const err = e as { status?: number; data?: { error?: string } | null; message?: string };
@@ -41,10 +42,18 @@ function DataInfo() {
       <AnimatePresence>
         {open && data && (
           <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }} className="overflow-hidden">
-            <div className="mt-2 space-y-1 rounded-lg bg-muted/60 p-2.5" data-testid="text-data-info">
-              <div><span className="font-semibold text-foreground">{data.sourceName}</span> · alındı {data.snapshotDate}</div>
-              <div className="font-mono">Geçerlilik {data.validFrom} – {data.validTo}</div>
-              <div className="font-mono">{data.stopCount.toLocaleString('tr-TR')} durak · {data.lineCount.toLocaleString('tr-TR')} hat</div>
+            <div className="mt-2 max-h-48 space-y-1 overflow-y-auto rounded-lg bg-muted/60 p-2.5" data-testid="text-data-info">
+              {data.sources.map((src) => (
+                <div key={src.name} data-testid={`text-source-${src.modes[0]}`}>
+                  <div>
+                    <span className="font-semibold text-foreground">{src.name}</span> · alındı {src.snapshotDate}
+                  </div>
+                  <div className="font-mono">
+                    {src.modes.map((m) => MODE_INFO[m].label).join(', ')} · {src.validFrom} – {src.validTo}
+                  </div>
+                  <div className="font-mono">{src.stopCount.toLocaleString('tr-TR')} durak · {src.lineCount.toLocaleString('tr-TR')} hat</div>
+                </div>
+              ))}
               {data.notes.map((n, i) => <div key={i}>{n}</div>)}
             </div>
           </motion.div>
@@ -119,7 +128,7 @@ export default function Planner() {
     body = (
       <State
         icon={<RouteIcon className="h-5 w-5" />}
-        title="Bu iki durak arasında direkt otobüs bulunamadı"
+        title="Bu iki durak arasında aktarmasız sefer bulunamadı"
         body={data.notice ?? `Durakların ${data.radiusMeters} m çevresinde aynı hatta binip inebileceğiniz bir sefer yok.`}
       />
     );

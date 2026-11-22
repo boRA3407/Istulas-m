@@ -3,6 +3,7 @@ import { motion } from 'framer-motion';
 import { Footprints, ArrowRight } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { fmtM } from './route-map';
+import { MODE_INFO } from '@/lib/mode';
 
 function until(m: number) {
   if (m <= 0) return 'şimdi';
@@ -23,6 +24,8 @@ export function OptionCard({
 }) {
   const first = option.departures[0];
   const id = `${option.lineCode}-${index}`;
+  const info = MODE_INFO[option.mode];
+  const ModeIcon = info.icon;
   return (
     <motion.button
       layout
@@ -51,6 +54,13 @@ export function OptionCard({
           {option.lineCode}
         </span>
         <div className="min-w-0 flex-1">
+          <div
+            className="mb-0.5 inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider"
+            style={{ color: info.color }}
+            data-testid={`text-mode-${id}`}
+          >
+            <ModeIcon className="h-3 w-3" /> {info.label}
+          </div>
           <div className="truncate text-sm font-semibold leading-tight">{option.headsign ?? option.routeName}</div>
           <div className="truncate text-[11px] text-muted-foreground">{option.routeName}</div>
         </div>

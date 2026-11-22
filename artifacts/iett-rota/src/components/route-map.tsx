@@ -2,6 +2,7 @@ import { useEffect, useMemo } from 'react';
 import L from 'leaflet';
 import { MapContainer, TileLayer, Marker, Polyline, Tooltip, useMap } from 'react-leaflet';
 import type { Stop, PlanOption } from '@workspace/api-client-react';
+import { MODE_INFO } from '@/lib/mode';
 
 const ISTANBUL: [number, number] = [41.01, 28.97];
 
@@ -94,7 +95,7 @@ export function RouteMap({
           <Polyline
             key={`line-${selectedIndex}`}
             positions={sel.path.map((s) => [s.latitude, s.longitude])}
-            pathOptions={{ color: 'hsl(10 82% 52%)', weight: 6, opacity: 1, lineCap: 'round', lineJoin: 'round' }}
+            pathOptions={{ color: MODE_INFO[sel.mode].color, weight: 6, opacity: 1, lineCap: 'round', lineJoin: 'round' }}
           />
           {from && (
             <Polyline

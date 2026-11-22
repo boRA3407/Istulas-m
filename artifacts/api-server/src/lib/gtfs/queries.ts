@@ -87,20 +87,32 @@ export function toStop(stop: Stop, distanceMeters: number | null = null) {
     direction: stop.direction,
     latitude: stop.latitude,
     longitude: stop.longitude,
+    mode: stop.mode,
     distanceMeters,
   };
 }
 
 // ----------------------------------------------------------------------- duraklar
 
+const isoDate = (compact: string) => `${compact.slice(0, 4)}-${compact.slice(4, 6)}-${compact.slice(6, 8)}`;
+
 export function datasetInfo(nowMs: number) {
   const ds = loadDataset();
+  const iett = ds.sources.find((s) => s.modes.includes("bus"));
   return {
-    sourceName: ds.sourceName,
-    sourceUrl: ds.sourceUrl,
-    snapshotDate: ds.snapshotDate,
-    validFrom: `${ds.validFrom.slice(0, 4)}-${ds.validFrom.slice(4, 6)}-${ds.validFrom.slice(6, 8)}`,
-    validTo: `${ds.validTo.slice(0, 4)}-${ds.validTo.slice(4, 6)}-${ds.validTo.slice(6, 8)}`,
+    sources: ds.sources.map((s) => ({
+      name: s.name,
+      url: s.url,
+      snapshotDate: s.snapshotDate,
+      validFrom: isoDate(s.validFrom),
+      validTo: isoDate(s.validTo),
+      modes: s.modes,
+      stopCount: s.stopCount,
+      lineCount: s.lineCount,
+      tripCount: s.tripCount,
+    })),
+    validFrom: isoDate(ds.validFrom),
+    validTo: isoDate(ds.validTo),
     timezone: "Europe/Istanbul",
     serverTime: formatIso(nowMs),
     stopCount: ds.stops.length,
@@ -108,10 +120,11 @@ export function datasetInfo(nowMs: number) {
     tripCount: ds.tripCount,
     notes: [
       "Saatler planlanan çizelge saatleridir; canlı araç konumu veya gecikme bilgisi içermez.",
-      "Resmi veride her seferin yalnızca ilk ve son durağı için saat vardır. Aradaki duraklarda saat, duraklar arası mesafeye göre hesaplanır ve estimated: true ile işaretlenir.",
+      "Kapsam: İETT otobüs ve metrobüs, Metro İstanbul (metro, tramvay, füniküler, teleferik) ve Şehir Hatları vapurları. Marmaray, İDO, Turyol ve Dentur yoktur.",
+      "İETT verisinde her seferin yalnızca ilk ve son durağı için saat vardır. Aradaki duraklarda saat, duraklar arası mesafeye göre hesaplanır ve estimated: true ile işaretlenir.",
       "Resmi tatil günleri için ayrı çizelge yoktur; bayram ve tatillerde gerçek sefer saatleri farklı olabilir.",
-      "Yalnızca İETT otobüs ve metrobüs hatlarını kapsar (metro, tramvay, Marmaray ve vapur yok).",
-      `Veri, resmi İBB Açık Veri Portalı dosyalarının ${ds.snapshotDate} tarihli kopyasıdır.`,
+      ...(iett ? [`İETT verisi, resmi İBB Açık Veri Portalı dosyalarının ${iett.snapshotDate} tarihli kopyasıdır.`] : []),
+      ...ds.sources.flatMap((s) => s.notes),
     ],
   };
 }
@@ -157,7 +170,12 @@ export function searchStops(params: StopSearch) {
   }
 
   if (hasPoint) hits.sort((a, b) => a.distance! - b.distance! || a.rank - b.rank);
-  else if (folded) hits.sort((a, b) => a.rank - b.rank); // Array.sort kararlı: aynı derecede ada göre sıralı kalır
+  else if (folded) {
+    // Array.sort kararlı: aynı derecede ve türde ada göre sıralı kalır. Aynı adı taşıyan çok sayıda otobüs durağı
+    // metro istasyonlarını ve iskeleleri sonuçların dışına itmesin diye raylı/deniz duraklar önce gelir.
+    const weight = (stop: Stop) => (stop.mode === "bus" ? 1 : 0);
+    hits.sort((a, b) => a.rank - b.rank || weight(a.stop) - weight(b.stop));
+  }
 
   return {
     total: hits.length,
@@ -174,7 +192,13 @@ export function findStop(code: string): Stop | undefined {
 }
 
 function routeLabel(route: Route) {
-  return { lineCode: route.line, routeName: route.name, headsign: route.headsign, direction: route.direction };
+  return {
+    lineCode: route.line,
+    mode: route.mode,
+    routeName: route.name,
+    headsign: route.headsign,
+    direction: route.direction,
+  };
 }
 
 export function stopDetail(stop: Stop) {
@@ -323,7 +347,7 @@ export function searchLines(params: { q?: string | undefined; limit: number; off
     items: codes.slice(params.offset, params.offset + params.limit).map((lineCode) => {
       const routes = ds.linesByCode.get(lineCode)!;
       const headsigns = [...new Set(routes.map((r) => r.headsign).filter((h): h is string => !!h))];
-      return { code: lineCode, variantCount: routes.length, headsigns };
+      return { code: lineCode, mode: routes[0]!.mode, variantCount: routes.length, headsigns };
     }),
   };
 }
@@ -337,6 +361,7 @@ export function findLine(code: string): { code: string; routes: Route[] } | unde
 export function lineDetail(line: { code: string; routes: Route[] }) {
   return {
     code: line.code,
+    mode: line.routes[0]!.mode,
     variants: line.routes.map((route) => ({
       variantId: route.id,
       routeName: route.name,

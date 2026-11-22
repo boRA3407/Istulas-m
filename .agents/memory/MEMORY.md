@@ -1,2 +1,3 @@
 - [İETT GTFS data source quirks](iett-gtfs-data.md) — offline snapshot because İBB is geo-blocked; mojibake repair, sparse stop times, Orval Params collision.
 - [Map tile provider](map-tiles.md) — CARTO Voyager raster tiles are watermarked "API KEY REQUIRED"; use OSM standard tiles.
+- [Metro and ferry data sources](metro-ferry-data-sources.md) — reachable Metro İstanbul API, Şehir Hatları only via webFetch, out-of-scope operators, ferry return-direction gap.
