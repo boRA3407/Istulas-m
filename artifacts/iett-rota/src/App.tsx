@@ -5,6 +5,7 @@ import { Toaster } from '@/components/ui/toaster';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import NotFound from '@/pages/not-found';
 import Planner from '@/pages/planner';
+import { PrivacyPolicyPage, SupportPage } from '@/pages/public-info';
 import {
   Route,
   Switch,
@@ -20,6 +21,8 @@ function Router() {
     // survives a page crash.
     <RoutedErrorBoundary>
       <Switch>
+        <Route path="/privacy" component={PrivacyPolicyPage} />
+        <Route path="/support" component={SupportPage} />
         <Route path="/" component={Planner} />
         <Route component={NotFound} />
       </Switch>
