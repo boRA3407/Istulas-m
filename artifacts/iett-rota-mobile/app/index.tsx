@@ -284,7 +284,7 @@ function PlannerScreen({
           <View style={styles.header}>
             <View>
               <Text style={[styles.logo, { color: colors.foreground }]}>
-                İETT <Text style={{ color: colors.accent }}>Rota</Text>
+                İstanbul <Text style={{ color: colors.accent }}>Ulaşım</Text>
               </Text>
               <Text style={[styles.kicker, { color: colors.mutedForeground }]}>İSTANBUL TOPLU TAŞIMA</Text>
             </View>
@@ -479,7 +479,7 @@ function NativePlanner() {
         setLocationError(
           currentPermission.canAskAgain
             ? 'Konum izni verilmedi. Konum simgesine dokunup tekrar deneyin.'
-            : 'Konum izni kapalı. Cihaz ayarlarından İETT Rota için konum izni verin.',
+            : 'Konum izni kapalı. Cihaz ayarlarından İstanbul Ulaşım için konum izni verin.',
         );
         return;
       }

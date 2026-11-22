@@ -1,16 +1,19 @@
 {
   "expo": {
-    "name": "İETT Rota Mobil",
-    "slug": "iett-rota-mobile",
+    "name": "İstanbul Ulaşım",
+    "slug": "istanbululam",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
-    "scheme": "iett-rota-mobile",
+    "scheme": "istanbululam",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "supportsTablet": false
+      "supportsTablet": false,
+      "bundleIdentifier": "com.istanbululam.app"
     },
-    "android": {},
+    "android": {
+      "package": "com.istanbululam.app"
+    },
     "web": {
       "favicon": "./assets/images/icon.png",
       "output": "static"
