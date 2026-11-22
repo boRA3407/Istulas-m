@@ -404,7 +404,9 @@ paths:
       summary: Yer ve durak ara
       description: |
         Yazılan metne uyan yerleri (OpenStreetMap: semt, cadde, park, yapı vb., yalnızca İstanbul sınırları içinde)
-        ve durak/istasyon/iskele adlarını birlikte döner. Harita araması en az 3 karakterle yapılır.
+        ve durak/istasyon/iskele adlarını döner. Duraklar yazarken aranır; yer/adres araması yalnızca
+        `includePlaces=true` ile açıkça istendiğinde yapılır. Bu, herkese açık Nominatim hizmetinin otomatik
+        tamamlama için kullanılmaması kuralına uyar.
         Harita servisine ulaşılamazsa `warning` dolu gelir ve yalnızca durak sonuçları döner.
         Her sonucun koordinatı `GET /journey` için başlangıç ya da varış noktası olarak kullanılabilir.
       parameters:
@@ -425,6 +427,13 @@ paths:
             minimum: 1
             maximum: 20
             default: 10
+        - name: includePlaces
+          in: query
+          required: false
+          description: true olduğunda açık kullanıcı isteğiyle İstanbul içi yer/adres aramasını da ekle
+          schema:
+            type: boolean
+            default: false
       responses:
         "200":
           description: Eşleşen yerler

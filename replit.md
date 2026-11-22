@@ -22,9 +22,9 @@
 ## Where things live
 
 - `lib/api-spec/openapi.yaml` — API sözleşmesinin tek kaynağı (uç noktalar ve şemalar)
-- `artifacts/api-server/src/routes/` — `meta`, `stops`, `lines`, `plan` rotaları
-- `artifacts/iett-rota/` — React + Vite + Leaflet rota planlayıcı (tek sayfa `/`; durak seç, haritada güzergâhı ve sıradaki seferleri gör)
-- `artifacts/api-server/src/lib/gtfs/` — veri yükleme (`dataset.ts`), sorgular (`queries.ts`), aktarmasız rota planı (`plan.ts`), saat dilimi (`time.ts`), arama/mesafe (`text.ts`)
+- `artifacts/api-server/src/routes/` — `meta`, `stops`, `lines`, `plan`, `places`, `journey` rotaları
+- `artifacts/iett-rota/` — React + Vite + Leaflet rota planlayıcı (tek sayfa `/`; yer/durak ara, aktarmalı rotaları haritada gör)
+- `artifacts/api-server/src/lib/gtfs/` — veri yükleme (`dataset.ts`), sorgular (`queries.ts`), aktarmasız/aktarmalı planlayıcılar (`plan.ts`, `journey.ts`), yer araması (`places.ts`), saat dilimi (`time.ts`), arama/mesafe (`text.ts`)
 - `artifacts/api-server/data/` — işlenmiş çizelge dosyaları, repoda tutulur: `iett-gtfs.json.gz` (otobüs, metrobüs, T2), `metro.json.gz`, `ferry.json.gz`; açılışta hepsi birleştirilir, biri eksikse sunucu açılmaz
 - `scripts/src/build-*.ts` — veri dosyalarını üreten betikler (`build-iett-gtfs`, `build-metro`, `build-ferry`); ortak ham tipler `scripts/src/lib/raw-dataset.ts`
 - `artifacts/iett-rota/src/lib/mode.ts` — ulaşım türü etiket/ikon/renk eşlemesi
@@ -41,6 +41,8 @@
 - İstanbul sabit UTC+03:00 kabul edilir. Saat dilimi verilmeyen `at` değerleri +03:00 sayılır.
 - Hattın son durağı o hat için kalkış sayılmaz (yolcu almaz).
 - `GET /api/plan` yalnızca aktarmasız (direkt) hatları bulur. Başlangıç ve varış seçilen duraklardır; biniş/iniş durağı, hat güzergâhında bu duraklara en yakın (varsayılan 500 m içindeki) duraktır.
+- `GET /api/places` yer ve durak arar; duraklar yazarken aranır, İstanbul içi adres/yer sorgusu yalnızca açıkça `includePlaces=true` ile başlatılır. Nominatim herkese açık hizmeti otomatik tamamlama için kullanılmaz; istekler sunucuda saniyede en fazla bir kez sıraya alınır, 6 saat bellekte tutulur ve `User-Agent` gönderilir. Adres sorguları OpenStreetMap Nominatim'e iletilir.
+- `GET /api/journey` başlangıç/varış koordinatlarından, yürüme erişimini ve en fazla üç aktarmayı hesaba katarak en erken varış rotalarını arar. Erişim/çıkış yarıçapı 600 m (durak bulunmazsa 1,2 km), aktarma yürümesi 250 m, asgari aktarma süresi 2 dk, arama ufku 8 saattir. Şebeke içindeki eş/ters saatler sıfır süreli yolculuk üretmesin diye hesaplanan süreyle tahmin edilir ve yanıtta `estimated: true` işaretlenir.
 - Harita altlığı OpenStreetMap standart karoları (anahtar gerekmez). CARTO `rastertiles/voyager` artık "API KEY REQUIRED" filigranı döndürdüğü için kullanılmaz.
 
 ## Gotchas

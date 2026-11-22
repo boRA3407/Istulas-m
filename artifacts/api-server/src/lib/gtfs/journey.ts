@@ -84,9 +84,9 @@ function footpaths(stop: Stop): Array<{ to: Stop; meters: number }> {
   return list;
 }
 
-const walkMs = (straightMeters: number) => ((straightMeters * WALK_DETOUR) / WALK_SPEED) * 1000;
 /** Sokak mesafesi (metre) → yürüyüş süresi, en az 1 dakika. */
 const walkMinutes = (streetMeters: number) => Math.max(1, Math.round(streetMeters / WALK_SPEED / 60));
+const walkMs = (straightMeters: number) => walkMinutes(straightMeters * WALK_DETOUR) * 60_000;
 
 // ----------------------------------------------------------------- sefer arama
 

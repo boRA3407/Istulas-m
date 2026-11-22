@@ -23,4 +23,8 @@ q: string;
  * @maximum 20
  */
 limit?: number;
+/**
+ * true olduğunda açık kullanıcı isteğiyle İstanbul içi yer/adres aramasını da ekle
+ */
+includePlaces?: boolean;
 };

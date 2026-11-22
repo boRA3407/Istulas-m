@@ -1,7 +1,7 @@
-import { useEffect, useMemo } from 'react';
+import { Fragment, useEffect, useMemo } from 'react';
 import L from 'leaflet';
 import { MapContainer, TileLayer, Marker, Polyline, Tooltip, useMap } from 'react-leaflet';
-import type { Stop, PlanOption } from '@workspace/api-client-react';
+import type { Journey, Place } from '@workspace/api-client-react';
 import { MODE_INFO } from '@/lib/mode';
 
 const ISTANBUL: [number, number] = [41.01, 28.97];
@@ -43,30 +43,25 @@ function Fitter({ points, single }: { points: [number, number][]; single: [numbe
   return null;
 }
 
-function fmtM(m: number | null) {
-  if (m == null) return '';
-  return m < 1000 ? `${Math.round(m)} m` : `${(m / 1000).toFixed(1)} km`;
-}
-
 export function RouteMap({
   from,
   to,
-  options,
+  journeys,
   selectedIndex,
 }: {
-  from: Stop | null;
-  to: Stop | null;
-  options: PlanOption[];
+  from: Place | null;
+  to: Place | null;
+  journeys: Journey[];
   selectedIndex: number;
 }) {
-  const sel = options[selectedIndex] ?? null;
+  const selected = journeys[selectedIndex] ?? null;
   const fitPoints = useMemo(() => {
     const pts: [number, number][] = [];
     if (from) pts.push([from.latitude, from.longitude]);
     if (to) pts.push([to.latitude, to.longitude]);
-    sel?.path.forEach((s) => pts.push([s.latitude, s.longitude]));
+    selected?.legs.forEach((leg) => leg.path.forEach((point) => pts.push([point.latitude, point.longitude])));
     return pts;
-  }, [from, to, sel]);
+  }, [from, to, selected]);
   const single = from && !to ? ([from.latitude, from.longitude] as [number, number]) : to && !from ? ([to.latitude, to.longitude] as [number, number]) : null;
 
   return (
@@ -76,58 +71,45 @@ export function RouteMap({
         url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
       />
       <Fitter points={fitPoints} single={single} />
-      {options.map((o, i) =>
-        i === selectedIndex ? null : (
-          <Polyline
-            key={`ghost-${o.lineCode}-${i}`}
-            positions={o.path.map((s) => [s.latitude, s.longitude])}
-            pathOptions={{ color: 'hsl(198 78% 20%)', weight: 3, opacity: 0.18 }}
-          />
-        ),
-      )}
-      {sel && (
+      {selected && (
         <>
-          <Polyline
-            key={`casing-${selectedIndex}`}
-            positions={sel.path.map((s) => [s.latitude, s.longitude])}
-            pathOptions={{ color: 'hsl(44 60% 97%)', weight: 10, opacity: 1, lineCap: 'round', lineJoin: 'round' }}
-          />
-          <Polyline
-            key={`line-${selectedIndex}`}
-            positions={sel.path.map((s) => [s.latitude, s.longitude])}
-            pathOptions={{ color: MODE_INFO[sel.mode].color, weight: 6, opacity: 1, lineCap: 'round', lineJoin: 'round' }}
-          />
-          {from && (
-            <Polyline
-              positions={[[from.latitude, from.longitude], [sel.boardStop.latitude, sel.boardStop.longitude]]}
-              pathOptions={{ color: 'hsl(198 78% 20%)', weight: 4, className: 'route-dash' }}
-            />
-          )}
-          {to && (
-            <Polyline
-              positions={[[sel.alightStop.latitude, sel.alightStop.longitude], [to.latitude, to.longitude]]}
-              pathOptions={{ color: 'hsl(198 78% 20%)', weight: 4, className: 'route-dash' }}
-            />
-          )}
-          {sel.path.slice(1, -1).map((s) => (
-            <Marker key={`mid-${selectedIndex}-${s.sequence}`} position={[s.latitude, s.longitude]} icon={midIcon}>
-              <Tooltip className="pin-tip" direction="top" offset={[0, -4]}>
-                {s.name}
-              </Tooltip>
-            </Marker>
-          ))}
-          <Marker position={[sel.boardStop.latitude, sel.boardStop.longitude]} icon={boardIcon} zIndexOffset={500}>
-            <Tooltip className="pin-tip" direction="right" offset={[10, 0]} permanent>
-              Bin: {sel.boardStop.name}
-              {sel.boardStop.distanceMeters ? ` · ${fmtM(sel.boardStop.distanceMeters)} yürü` : ''}
-            </Tooltip>
-          </Marker>
-          <Marker position={[sel.alightStop.latitude, sel.alightStop.longitude]} icon={boardIcon} zIndexOffset={500}>
-            <Tooltip className="pin-tip" direction="right" offset={[10, 0]} permanent>
-              İn: {sel.alightStop.name}
-              {sel.alightStop.distanceMeters ? ` · ${fmtM(sel.alightStop.distanceMeters)} yürü` : ''}
-            </Tooltip>
-          </Marker>
+          {selected.legs.map((leg, index) => {
+            const positions = leg.path.map((point) => [point.latitude, point.longitude] as [number, number]);
+            const color = leg.type === 'walk' ? 'hsl(198 78% 20%)' : MODE_INFO[leg.mode ?? 'bus'].color;
+            return (
+              <Fragment key={`leg-${selectedIndex}-${index}`}>
+                <Polyline
+                  positions={positions}
+                  pathOptions={{ color: 'hsl(44 60% 97%)', weight: leg.type === 'walk' ? 7 : 10, opacity: 0.95, lineCap: 'round', lineJoin: 'round' }}
+                />
+                <Polyline
+                  positions={positions}
+                  pathOptions={{
+                    color,
+                    weight: leg.type === 'walk' ? 4 : 6,
+                    opacity: 1,
+                    lineCap: 'round',
+                    lineJoin: 'round',
+                    ...(leg.type === 'walk' ? { className: 'route-dash' } : {}),
+                  }}
+                />
+                {leg.type === 'transit' && (
+                  <>
+                    <Marker position={[leg.from.latitude, leg.from.longitude]} icon={boardIcon} zIndexOffset={500}>
+                      <Tooltip className="pin-tip" direction="right" offset={[10, 0]}>
+                        Bin: {leg.from.name} · {leg.lineCode} yön {leg.headsign}
+                      </Tooltip>
+                    </Marker>
+                    <Marker position={[leg.to.latitude, leg.to.longitude]} icon={midIcon} zIndexOffset={450}>
+                      <Tooltip className="pin-tip" direction="top" offset={[0, -4]}>
+                        İn: {leg.to.name}
+                      </Tooltip>
+                    </Marker>
+                  </>
+                )}
+              </Fragment>
+            );
+          })}
         </>
       )}
       {from && (
@@ -147,5 +129,3 @@ export function RouteMap({
     </MapContainer>
   );
 }
-
-export { fmtM };

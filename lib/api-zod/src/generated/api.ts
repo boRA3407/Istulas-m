@@ -420,7 +420,9 @@ export const PlanTripResponse = zod.object({
 
 /**
  * Yazılan metne uyan yerleri (OpenStreetMap: semt, cadde, park, yapı vb., yalnızca İstanbul sınırları içinde)
- * ve durak/istasyon/iskele adlarını birlikte döner. Harita araması en az 3 karakterle yapılır.
+ * ve durak/istasyon/iskele adlarını döner. Duraklar yazarken aranır; yer/adres araması yalnızca
+ * `includePlaces=true` ile açıkça istendiğinde yapılır. Bu, herkese açık Nominatim hizmetinin otomatik
+ * tamamlama için kullanılmaması kuralına uyar.
  * Harita servisine ulaşılamazsa `warning` dolu gelir ve yalnızca durak sonuçları döner.
  * Her sonucun koordinatı `GET /journey` için başlangıç ya da varış noktası olarak kullanılabilir.
  * @summary Yer ve durak ara
@@ -431,11 +433,12 @@ export const searchPlacesQueryQMax = 100;
 export const searchPlacesQueryLimitDefault = 10;
 export const searchPlacesQueryLimitMax = 20;
 
-
+export const searchPlacesQueryIncludePlacesDefault = false;
 
 export const SearchPlacesQueryParams = zod.object({
   "q": zod.coerce.string().min(searchPlacesQueryQMin).max(searchPlacesQueryQMax).describe('Aranan metin (en az 2 karakter)'),
-  "limit": zod.coerce.number().int().min(1).max(searchPlacesQueryLimitMax).default(searchPlacesQueryLimitDefault).describe('Döndürülecek sonuç sayısı')
+  "limit": zod.coerce.number().int().min(1).max(searchPlacesQueryLimitMax).default(searchPlacesQueryLimitDefault).describe('Döndürülecek sonuç sayısı'),
+  "includePlaces": zod.coerce.boolean().default(searchPlacesQueryIncludePlacesDefault).describe('true olduğunda açık kullanıcı isteğiyle İstanbul içi yer/adres aramasını da ekle')
 })
 
 export const SearchPlacesResponse = zod.object({

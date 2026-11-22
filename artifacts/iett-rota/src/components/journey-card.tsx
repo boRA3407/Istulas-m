@@ -1,0 +1,143 @@
+import type { Journey } from '@workspace/api-client-react';
+import { ArrowRight, Footprints, MapPin, Route as RouteIcon } from 'lucide-react';
+import { motion } from 'framer-motion';
+import { cn } from '@/lib/utils';
+import { MODE_INFO } from '@/lib/mode';
+
+function arrivalLabel(minutes: number) {
+  if (minutes <= 0) return 'Şimdi yola çık';
+  if (minutes < 60) return `${minutes} dk sonra yola çık`;
+  return `${Math.floor(minutes / 60)} sa ${minutes % 60} dk sonra yola çık`;
+}
+
+function distanceLabel(meters: number | null) {
+  if (meters == null) return '';
+  return meters < 1000 ? `${Math.round(meters)} m` : `${(meters / 1000).toFixed(1)} km`;
+}
+
+export function JourneyCard({
+  journey,
+  index,
+  selected,
+  onSelect,
+}: {
+  journey: Journey;
+  index: number;
+  selected: boolean;
+  onSelect: () => void;
+}) {
+  const id = `journey-${index}`;
+  const transitCount = journey.legs.filter((leg) => leg.type === 'transit').length;
+
+  return (
+    <motion.button
+      layout
+      initial={{ opacity: 0, y: 10 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ delay: index * 0.04 }}
+      onClick={onSelect}
+      data-testid={`card-journey-${index}`}
+      aria-expanded={selected}
+      className={cn(
+        'relative w-full overflow-hidden rounded-xl border px-3.5 py-3 text-left transition-colors',
+        selected ? 'border-accent bg-card shadow-sm' : 'border-card-border bg-card/80 hover:bg-card',
+      )}
+    >
+      {selected && <span className="absolute inset-y-0 left-0 w-1 bg-accent" />}
+      <div className="flex items-center justify-between gap-3 pl-1">
+        <div className="flex min-w-0 items-baseline gap-2">
+          <span className="font-mono text-lg font-bold tabular-nums">{journey.departureTime}</span>
+          <ArrowRight className="h-3 w-3 shrink-0 text-muted-foreground" />
+          <span className="font-mono text-lg font-bold tabular-nums">{journey.arrivalTime}</span>
+        </div>
+        <div className="shrink-0 text-right">
+          <div className="text-sm font-semibold">{journey.durationMinutes} dk</div>
+          <div className="text-[10px] text-muted-foreground">toplam</div>
+        </div>
+      </div>
+      <div className="mt-1 flex items-center gap-x-3 gap-y-1 pl-1 text-[11px] text-muted-foreground">
+        <span data-testid={`text-transfers-${index}`}>{journey.transfers === 0 ? 'Aktarmasız' : `${journey.transfers} aktarma`}</span>
+        <span>{transitCount} araç</span>
+        <span>{distanceLabel(journey.walkMeters)} yürüme</span>
+        <span className="ml-auto">{arrivalLabel(journey.minutesUntilDeparture)}</span>
+      </div>
+
+      <div className="mt-2 flex flex-wrap items-center gap-1 pl-1" data-testid={`chain-journey-${index}`}>
+        {journey.legs.map((leg, legIndex) => {
+          if (leg.type === 'walk') {
+            return (
+              <span key={`${id}-walk-${legIndex}`} className="inline-flex items-center gap-1 rounded-md bg-muted px-1.5 py-1 text-[10px] text-muted-foreground">
+                <Footprints className="h-3 w-3" /> {distanceLabel(leg.meters)}
+              </span>
+            );
+          }
+          const info = MODE_INFO[leg.mode ?? 'bus'];
+          const Icon = info.icon;
+          return (
+            <span key={`${id}-line-${legIndex}`} className="inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-[10px] font-semibold" style={{ color: info.color, backgroundColor: `${info.color}14` }}>
+              <Icon className="h-3 w-3" /> {leg.lineCode}
+            </span>
+          );
+        })}
+      </div>
+
+      {selected && (
+        <div className="mt-3 border-t border-border pt-2.5 text-[11px] leading-[1.45]" data-testid={`details-journey-${index}`}>
+          <div className="relative space-y-0.5">
+            {journey.legs.map((leg, legIndex) => {
+              if (leg.type === 'walk') {
+                return (
+                  <div key={`${id}-detail-${legIndex}`} className="relative flex gap-2.5 pb-2">
+                    <span className="mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full bg-muted text-muted-foreground">
+                      {legIndex === 0 || legIndex === journey.legs.length - 1 ? <MapPin className="h-3 w-3" /> : <Footprints className="h-3 w-3" />}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <div className="font-medium">Yürü {distanceLabel(leg.meters)} · {leg.durationMinutes} dk</div>
+                      <div className="text-muted-foreground">{leg.startTime}–{leg.endTime} · {leg.from.name} → {leg.to.name}</div>
+                    </div>
+                  </div>
+                );
+              }
+
+              const info = MODE_INFO[leg.mode ?? 'bus'];
+              const Icon = info.icon;
+              const isTransfer = journey.legs.slice(0, legIndex).some((previous) => previous.type === 'transit');
+              return (
+                <div key={`${id}-detail-${legIndex}`} className="relative flex gap-2.5 pb-2">
+                  <span className="mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full text-white" style={{ backgroundColor: info.color }}>
+                    <Icon className="h-3 w-3" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    {isTransfer && (
+                      <div className="mb-1 font-semibold text-foreground">
+                        Aktarma: {leg.waitMinutes} dk bekle
+                        {leg.waitMinutes > 0 && <span className="font-normal text-muted-foreground"> · {leg.waitMinutes} dk sonra gelir</span>}
+                      </div>
+                    )}
+                    <div className="font-semibold">
+                      Bin: {leg.from.name}
+                      {leg.from.direction && <span className="font-normal text-muted-foreground"> · {leg.from.direction} yönü</span>}
+                    </div>
+                    <div className="text-muted-foreground">
+                      <span className="font-semibold" style={{ color: info.color }}>{leg.lineCode} · {info.label}</span>
+                      {leg.headsign && <> · yön {leg.headsign}</>}
+                    </div>
+                    <div className="text-muted-foreground">
+                      {leg.startTime}–{leg.endTime} · {leg.stopCount} durak · {leg.durationMinutes} dk
+                      {leg.estimated && <span title="Tahmini saat"> · ~ tahmini</span>}
+                    </div>
+                    <div className="text-muted-foreground">İn: <span className="font-medium text-foreground">{leg.to.name}</span></div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+          <div className="flex items-center gap-1 border-t border-border pt-2 text-muted-foreground">
+            <RouteIcon className="h-3 w-3" />
+            Varış {journey.arrivalTime} · yaklaşık {journey.walkMeters} m yürüyüş
+          </div>
+        </div>
+      )}
+    </motion.button>
+  );
+}

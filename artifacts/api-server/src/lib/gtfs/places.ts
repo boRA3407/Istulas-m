@@ -184,14 +184,14 @@ async function searchPlacesOnline(query: string): Promise<PlaceItem[]> {
 const MIN_QUERY_LENGTH = 2;
 const ONLINE_MIN_QUERY_LENGTH = 3;
 
-export async function searchPlaces(rawQuery: string, limit: number): Promise<PlaceSearchResult> {
+export async function searchPlaces(rawQuery: string, limit: number, includePlaces = false): Promise<PlaceSearchResult> {
   const folded = foldTr(rawQuery);
   if (folded.length < MIN_QUERY_LENGTH) return { items: [], warning: null };
 
   const stops = searchStops(folded, limit);
   let places: PlaceItem[] = [];
   let warning: string | null = null;
-  if (folded.length >= ONLINE_MIN_QUERY_LENGTH) {
+  if (includePlaces && folded.length >= ONLINE_MIN_QUERY_LENGTH) {
     try {
       places = await searchPlacesOnline(rawQuery.trim());
     } catch (err) {

@@ -25,6 +25,8 @@ export interface Trip {
   service: string;
   /** [durak sırası, saniye, durak sırası, saniye, …] — yalnızca çizelgede saati olan duraklar. */
   tp: Int32Array;
+  /** Kaynakta aynı saat verilen ardışık duraklara yapılan çalışma zamanı tahmini. */
+  estimatedPositions?: Set<number>;
 }
 
 export interface Route {
@@ -228,11 +230,35 @@ export function loadDataset(): Dataset {
         cumulative[i] = cumulative[i - 1]! + haversineMeters(a.latitude, a.longitude, b.latitude, b.longitude);
       }
 
-      const trips: Trip[] = r.trips.id.map((id, i) => ({
-        id,
-        service: r.trips.svc[i]!,
-        tp: Int32Array.from(r.trips.tp[i]!),
-      }));
+      const trips: Trip[] = r.trips.id.map((id, i) => {
+        const tp = Int32Array.from(r.trips.tp[i]!);
+        const estimatedPositions = new Set<number>();
+        // Metro İstanbul'un bazı kısa hatlarında (özellikle füniküler) her iki
+        // istasyon için aynı saat yayımlanıyor. Bu saati aynen kullanmak, araç
+        // yolculuğunu sıfır dakika gösterir ve sonraki aktarmaları yanlış seçer.
+        for (let p = 2; p < tp.length; p += 2) {
+          const previousPosition = tp[p - 2]!;
+          const position = tp[p]!;
+          if (tp[p + 1]! > tp[p - 1]!) continue;
+          const previousStop = stops[previousPosition]!;
+          const stop = stops[position]!;
+          const distance = haversineMeters(
+            previousStop.latitude,
+            previousStop.longitude,
+            stop.latitude,
+            stop.longitude,
+          );
+          const minimumRunSeconds = Math.max(mode === "funicular" ? 120 : 60, Math.ceil(distance / 8));
+          tp[p + 1] = tp[p - 1]! + minimumRunSeconds;
+          estimatedPositions.add(position);
+        }
+        return {
+          id,
+          service: r.trips.svc[i]!,
+          tp,
+          ...(estimatedPositions.size ? { estimatedPositions } : {}),
+        };
+      });
       sourceTrips += trips.length;
 
       const byService = new Map<string, Trip[]>();
@@ -355,6 +381,9 @@ export function timeAt(route: Route, trip: Trip, pos: number): { seconds: number
   }
   return {
     seconds: secondsAt(route, trip, pos),
-    estimated: !published || (route.estimatedPositions?.has(pos) ?? false),
+    estimated:
+      !published ||
+      (route.estimatedPositions?.has(pos) ?? false) ||
+      (trip.estimatedPositions?.has(pos) ?? false),
   };
 }

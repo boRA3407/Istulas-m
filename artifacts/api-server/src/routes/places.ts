@@ -11,7 +11,7 @@ router.get("/places", async (req, res): Promise<void> => {
     res.status(400).json({ error: validationMessage(query.error) });
     return;
   }
-  const result = await searchPlaces(query.data.q, query.data.limit);
+  const result = await searchPlaces(query.data.q, query.data.limit, query.data.includePlaces);
   res.json(SearchPlacesResponse.parse(result));
 });
 

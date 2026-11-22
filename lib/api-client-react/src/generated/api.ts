@@ -1195,7 +1195,9 @@ export const getSearchPlacesUrl = (params: SearchPlacesParams,) => {
 
 /**
  * Yazılan metne uyan yerleri (OpenStreetMap: semt, cadde, park, yapı vb., yalnızca İstanbul sınırları içinde)
- * ve durak/istasyon/iskele adlarını birlikte döner. Harita araması en az 3 karakterle yapılır.
+ * ve durak/istasyon/iskele adlarını döner. Duraklar yazarken aranır; yer/adres araması yalnızca
+ * `includePlaces=true` ile açıkça istendiğinde yapılır. Bu, herkese açık Nominatim hizmetinin otomatik
+ * tamamlama için kullanılmaması kuralına uyar.
  * Harita servisine ulaşılamazsa `warning` dolu gelir ve yalnızca durak sonuçları döner.
  * Her sonucun koordinatı `GET /journey` için başlangıç ya da varış noktası olarak kullanılabilir.
  * @summary Yer ve durak ara
