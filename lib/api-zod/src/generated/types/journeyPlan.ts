@@ -18,5 +18,6 @@ export interface JourneyPlan {
   requestedAt: string;
   /** @nullable */
   notice: string | null;
+  /** @maxItems 3 */
   journeys: Journey[];
 }

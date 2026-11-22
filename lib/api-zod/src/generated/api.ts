@@ -462,8 +462,8 @@ export const SearchPlacesResponse = zod.object({
  * Güzergâh yürüyüş ve araç adımlarından (`legs`) oluşur; her araç adımında hat, yön, biniş/iniş durağı,
  * saatler ve aktarmada beklenecek süre vardır. Aktarmalarda yakındaki duraklar arasında en çok 250 m yürünür
  * ve araçtan inip başka araca binmek için en az 2 dakika ayrılır.
- * Daha az aktarmalı seçenekler, aktarmalı seçeneklerden en az 2 dakika geç varıyorsa birlikte listelenir;
- * liste varış saatine göre sıralıdır (en erken önce). Her iki nokta 2 km'den yakınsa yürüyerek gitme
+ * En fazla 3 farklı güzergâh (varsa) varış saatine göre sıralanır; aynı hat/durak dizilimi ikinci kez gösterilmez.
+ * Seçenekler karta dokunularak ayrıntılı açılabilir. Her iki nokta 2 km'den yakınsa ve uygunsa yürüyüş
  * seçeneği de eklenir. Aktarmalar yalnızca bu veri setindeki hatlarla yapılır (Marmaray, İDO, Turyol ve Dentur yok).
  * @summary İki nokta arası aktarmalı en erken varış güzergâhı
  */
@@ -499,6 +499,10 @@ export const PlanJourneyQueryParams = zod.object({
   "at": zod.coerce.string().optional().describe('Yola çıkış anı (ISO 8601). Saat dilimi yazılmazsa İstanbul saati kabul edilir. Varsayılan: şimdi.\n'),
   "maxTransfers": zod.coerce.number().int().min(planJourneyQueryMaxTransfersMin).max(planJourneyQueryMaxTransfersMax).default(planJourneyQueryMaxTransfersDefault).describe('En fazla kaç aktarma yapılabileceği')
 })
+
+export const planJourneyResponseJourneysMax = 3;
+
+
 
 export const PlanJourneyResponse = zod.object({
   "from": zod.object({
@@ -563,7 +567,7 @@ export const PlanJourneyResponse = zod.object({
   "longitude": zod.number()
 })).describe('Haritaya çizmek için adımın geçtiği noktalar (araçta tüm duraklar, yürüyüşte iki uç)')
 }).describe('Yürüyüş (`walk`) ya da tek bir araçla yolculuk (`transit`)'))
-}))
+})).max(planJourneyResponseJourneysMax)
 })
 
 

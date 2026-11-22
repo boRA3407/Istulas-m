@@ -23,8 +23,6 @@ const MIN_TRANSFER_MS = 120_000;
 const HORIZON_MS = 8 * 3600_000;
 /** Başlangıçla varış bu mesafeden yakınsa yürüyerek gitme seçeneği de verilir (kuş uçuşu, metre). */
 const WALK_ONLY_MAX_METERS = 2000;
-/** Bir aktarmalı seçeneğin gösterilmesi için, daha az aktarmalıya göre en az bu kadar erken varması gerekir. */
-const MIN_IMPROVEMENT_MS = 120_000;
 const INF = Number.POSITIVE_INFINITY;
 
 export const MAX_TRANSFERS_LIMIT = 4;
@@ -169,6 +167,8 @@ export interface JourneyPoint {
 
 export interface JourneyLeg {
   type: "walk" | "transit";
+  /** İç kullanım: aynı route için farklı seferleri yinelenen alternatif saymamak ve kaçınmak için. */
+  routeId: string | null;
   from: JourneyPoint;
   to: JourneyPoint;
   startMs: number;
@@ -223,7 +223,87 @@ export interface JourneyResult {
   notice: string | null;
 }
 
+const MAX_JOURNEY_ALTERNATIVES = 3;
+const MAX_ALTERNATIVE_SEARCHES = 12;
+
+function journeySignature(journey: Journey): string {
+  const transitLegs = journey.legs.filter((leg) => leg.type === "transit");
+  if (transitLegs.length === 0) return "walk-only";
+  return transitLegs
+    .map((leg) => [leg.routeId, leg.from.code ?? leg.from.name, leg.to.code ?? leg.to.name].join(":"))
+    .join(">");
+}
+
+function enqueueRouteExclusions(
+  journeys: Journey[],
+  current: Set<string>,
+  queue: Set<string>[],
+  queuedKeys: Set<string>,
+): void {
+  for (const journey of journeys) {
+    for (const leg of journey.legs) {
+      if (leg.type !== "transit" || !leg.routeId || current.has(leg.routeId)) continue;
+      const excluded = new Set(current);
+      excluded.add(leg.routeId);
+      const key = [...excluded].sort().join("|");
+      if (queuedKeys.has(key)) continue;
+      queuedKeys.add(key);
+      queue.push(excluded);
+    }
+  }
+}
+
+/**
+ * En fazla üç farklı güzergâh sunar. İlk aramada aktarma sayısına göre en iyi planları bulur;
+ * gerekiyorsa önceki sonuçlardaki tek bir hat yönünü sırayla dışarıda bırakıp alternatif arar.
+ */
 export function planJourney(from: JourneyPlace, to: JourneyPlace, atMs: number, params: JourneyParams): JourneyResult {
+  const first = planJourneyCore(from, to, atMs, params, new Set());
+  if (first.journeys.length === 0) return first;
+
+  const journeys: Journey[] = [];
+  const signatures = new Set<string>();
+  for (const journey of first.journeys) {
+    const signature = journeySignature(journey);
+    if (signatures.has(signature)) continue;
+    signatures.add(signature);
+    journeys.push(journey);
+  }
+  const queue: Set<string>[] = [];
+  const queuedKeys = new Set<string>();
+  const triedKeys = new Set<string>();
+  enqueueRouteExclusions(first.journeys, new Set(), queue, queuedKeys);
+
+  let attempts = 0;
+  while (queue.length > 0 && journeys.length < MAX_JOURNEY_ALTERNATIVES && attempts < MAX_ALTERNATIVE_SEARCHES) {
+    const excluded = queue.shift()!;
+    const key = [...excluded].sort().join("|");
+    if (triedKeys.has(key)) continue;
+    triedKeys.add(key);
+    attempts++;
+
+    const alternative = planJourneyCore(from, to, atMs, params, excluded);
+    for (const journey of alternative.journeys) {
+      const signature = journeySignature(journey);
+      if (!signatures.has(signature)) {
+        signatures.add(signature);
+        journeys.push(journey);
+      }
+    }
+    enqueueRouteExclusions(alternative.journeys, excluded, queue, queuedKeys);
+  }
+
+  journeys.sort((a, b) => a.arrivalMs - b.arrivalMs || a.transfers - b.transfers);
+  return { journeys: journeys.slice(0, MAX_JOURNEY_ALTERNATIVES), notice: first.notice };
+}
+
+function planJourneyCore(
+  from: JourneyPlace,
+  to: JourneyPlace,
+  atMs: number,
+  params: JourneyParams,
+  excludedRouteIds: Set<string>,
+): JourneyResult {
   const ds = loadDataset();
   const startMs = Math.floor(atMs / 60_000) * 60_000;
   const horizon = startMs + HORIZON_MS;
@@ -261,6 +341,7 @@ export function planJourney(from: JourneyPlace, to: JourneyPlace, atMs: number, 
       legs: [
         {
           type: "walk",
+          routeId: null,
           from: placePoint(from),
           to: placePoint(to),
           startMs,
@@ -357,6 +438,7 @@ export function planJourney(from: JourneyPlace, to: JourneyPlace, atMs: number, 
 
     const byVehicle = new Set<number>();
     for (const [route, startPos] of queue) {
+      if (excludedRouteIds.has(route.id)) continue;
       const groups = groupsOf(route);
       if (groups.length === 0) continue;
       let onboard: FoundTrip | null = null;
@@ -427,19 +509,10 @@ export function planJourney(from: JourneyPlace, to: JourneyPlace, atMs: number, 
     if (roundBest < bestDest) bestDest = roundBest;
   }
 
-  // Daha az aktarmalıya göre belirgin biçimde erken varanları tut.
-  let lastKept = INF;
-  const kept: number[] = [];
+  // Her araç sayısı için en iyi sonucu alternatif havuzuna ekle; yinelenen güzergâhları
+  // dıştaki planJourney katmanı birleştirir.
   for (let k = 1; k < destArrival.length; k++) {
-    const arrival = destArrival[k]!;
-    if (arrival === INF) continue;
-    if (lastKept === INF || arrival <= lastKept - MIN_IMPROVEMENT_MS) {
-      kept.push(k);
-      lastKept = arrival;
-    }
-  }
-
-  for (const k of kept) {
+    if (destArrival[k] === INF) continue;
     journeys.push(buildJourney(k, destStop[k]!, preds, egress, from, to, startMs, ds.allStops));
   }
   if (walkOnly && (journeys.length === 0 || walkOnly.arrivalMs <= Math.min(...journeys.map((j) => j.arrivalMs)))) {
@@ -553,6 +626,7 @@ function buildJourney(
       const endMs = startMs + duration;
       legs.push({
         type: "walk",
+        routeId: null,
         from: leg.from,
         to: leg.to,
         startMs,
@@ -574,6 +648,7 @@ function buildJourney(
     const { route, boardPos, alightPos } = leg;
     legs.push({
       type: "transit",
+      routeId: route.id,
       from: stopPoint(route.stops[boardPos]!),
       to: stopPoint(route.stops[alightPos]!),
       startMs: times.startMs,
