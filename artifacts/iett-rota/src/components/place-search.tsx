@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { getSearchPlacesQueryKey, useSearchPlaces, type Place } from '@workspace/api-client-react';
 import { Locate, Loader2, MapPin, Search, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -23,6 +23,7 @@ export function PlaceSearch({
   const [locationError, setLocationError] = useState<string | null>(null);
   const wrap = useRef<HTMLDivElement>(null);
   const preserveInputOnClear = useRef(false);
+  const initialLocationRequested = useRef(false);
   const id = kind === 'a' ? 'from' : 'to';
   const query = text.trim();
 
@@ -62,7 +63,7 @@ export function PlaceSearch({
     setOpen(false);
   };
 
-  const useCurrentLocation = () => {
+  const useCurrentLocation = useCallback(() => {
     setLocationError(null);
     if (!navigator.geolocation) {
       setLocationError('Bu tarayıcı konum almayı desteklemiyor.');
@@ -102,7 +103,13 @@ export function PlaceSearch({
       },
       { enableHighAccuracy: true, timeout: 12_000, maximumAge: 0 },
     );
-  };
+  }, [onChange]);
+
+  useEffect(() => {
+    if (kind !== 'a' || value || initialLocationRequested.current) return;
+    initialLocationRequested.current = true;
+    useCurrentLocation();
+  }, [kind, useCurrentLocation, value]);
 
   return (
     <div ref={wrap} className="relative">

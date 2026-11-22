@@ -211,29 +211,32 @@ export default function Planner() {
           <ChevronUp className={cn('h-5 w-5 text-muted-foreground transition-transform', expanded && 'rotate-180')} />
         </button>
         <header className="px-5 pt-2 md:pt-5">
-          <div className="flex items-baseline justify-between">
+          <div className="flex items-center justify-between">
             <h1 className="text-xl font-extrabold tracking-tight">İETT <span className="text-accent">Rota</span></h1>
-            <span className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground">sefer çizelgesi</span>
+            <div className="flex items-center gap-2">
+              <span className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground">sefer çizelgesi</span>
+              <motion.button
+                data-testid="button-swap"
+                whileTap={{ rotate: 180, scale: 0.9 }}
+                onClick={swap}
+                aria-label="Başlangıç ve varış yerlerini değiştir"
+                title="Başlangıç ve varış yerlerini değiştir"
+                className="grid h-8 w-8 place-items-center rounded-full border border-border bg-card text-foreground shadow-sm transition hover:border-accent hover:text-accent"
+              >
+                <ArrowUpDown className="h-4 w-4" />
+              </motion.button>
+            </div>
           </div>
-          <div className="relative mt-3 space-y-2">
+          <div className="mt-3 space-y-2">
             <PlaceSearch label="Nereden" kind="a" value={from} onChange={setFrom} />
             <PlaceSearch label="Nereye" kind="b" value={to} onChange={setTo} />
-            <motion.button
-              data-testid="button-swap"
-              whileTap={{ rotate: 180, scale: 0.9 }}
-              onClick={swap}
-              aria-label="Başlangıç ve varış yerlerini değiştir"
-              className="absolute right-12 top-1/2 z-10 grid h-8 w-8 -translate-y-1/2 place-items-center rounded-full border border-border bg-card text-foreground shadow-sm transition hover:border-accent hover:text-accent"
-            >
-              <ArrowUpDown className="h-4 w-4" />
-            </motion.button>
           </div>
         </header>
         <div className="mt-3 flex-1 overflow-y-auto px-4 pb-3">{body}</div>
         <footer className="border-t border-border px-5 py-2.5">
           <DataInfo />
           <div className="mt-1 text-[10px] text-muted-foreground">
-            Konum izni yalnızca düğmeye basınca istenir; koordinatlar rota hesabı için kullanılır, arka planda takip edilmez.
+            Başlangıç konumu ilk açılışta alınmak istenir; koordinatlar rota hesabı için kullanılır, arka planda takip edilmez.
           </div>
         </footer>
       </aside>
