@@ -1,9 +1,27 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import MapView, { Marker, Polyline, UrlTile, type LatLng } from 'react-native-maps';
+import { Ionicons } from '@expo/vector-icons';
 import type { Journey, Place } from '@workspace/api-client-react';
 import { MODE_INFO } from '@/constants/modes';
 import { useColors } from '@/hooks/useColors';
+
+function formatDistance(meters: number | null) {
+  if (meters == null) return 'mesafe bilinmiyor';
+  return meters < 1000 ? `${Math.round(meters)} m` : `${(meters / 1000).toFixed(1)} km`;
+}
+
+function segmentMidpoint(coordinates: LatLng[]): LatLng | null {
+  if (coordinates.length < 2) return null;
+  const middle = Math.floor(coordinates.length / 2);
+  if (coordinates.length % 2 === 1) return coordinates[middle];
+  const before = coordinates[middle - 1];
+  const after = coordinates[middle];
+  return {
+    latitude: (before.latitude + after.latitude) / 2,
+    longitude: (before.longitude + after.longitude) / 2,
+  };
+}
 
 const ISTANBUL_REGION = {
   latitude: 41.01,
@@ -107,6 +125,15 @@ export function RouteMap({
             longitude: point.longitude,
           }));
           const color = leg.type === 'walk' ? colors.primary : MODE_INFO[leg.mode ?? 'bus'].color;
+          const hasFurtherTransit = selected.legs.slice(index + 1).some((nextLeg) => nextLeg.type === 'transit');
+          const nextWalk = selected.legs[index + 1]?.type === 'walk' ? selected.legs[index + 1] : null;
+          const walkLabelPoint = leg.type === 'walk' ? segmentMidpoint(coordinates) : null;
+          const hasTransitBefore = selected.legs.slice(0, index).some((previousLeg) => previousLeg.type === 'transit');
+          const walkKind = hasTransitBefore && hasFurtherTransit
+            ? 'Aktarma yürüyüşü'
+            : hasTransitBefore
+              ? 'Varış yürüyüşü'
+              : 'Başlangıç yürüyüşü';
           return (
             <Fragment key={`leg-${selectedIndex}-${index}`}>
               {coordinates.length > 1 && (
@@ -118,6 +145,23 @@ export function RouteMap({
                   onPress={onMapPress}
                 />
               )}
+              {leg.type === 'walk' && walkLabelPoint && (
+                <Marker
+                  coordinate={walkLabelPoint}
+                  title={`${walkKind}: yaklaşık ${formatDistance(leg.meters)}`}
+                  description={`${leg.durationMinutes} dakika · ${leg.from.name} → ${leg.to.name}`}
+                  anchor={{ x: 0.5, y: 0.5 }}
+                  onPress={() => undefined}
+                  testID={`map-walk-distance-${selectedIndex}-${index}`}
+                >
+                  <View style={[styles.walkBadge, { backgroundColor: colors.card, borderColor: colors.primary, shadowColor: colors.foreground }]}>
+                    <Ionicons name="walk-outline" size={13} color={colors.primary} />
+                    <Text style={[styles.walkBadgeText, { color: colors.foreground }]}>
+                      {formatDistance(leg.meters)} · {leg.durationMinutes} dk
+                    </Text>
+                  </View>
+                </Marker>
+              )}
               {leg.type === 'transit' && (
                 <>
                   <Marker
@@ -128,9 +172,21 @@ export function RouteMap({
                   />
                   <Marker
                     coordinate={{ latitude: leg.to.latitude, longitude: leg.to.longitude }}
-                    title={`İn: ${leg.to.name}`}
+                    title={hasFurtherTransit ? `Aktarma durağı: ${leg.to.name}` : `İn: ${leg.to.name}`}
+                    description={nextWalk && hasFurtherTransit
+                      ? `Sonraki araca yürüyüş: yaklaşık ${formatDistance(nextWalk.meters)} · ${nextWalk.durationMinutes} dk`
+                      : hasFurtherTransit
+                        ? 'Buradan sonraki araca geçin'
+                        : 'Bu güzergâhtaki iniş durağı'}
                     onPress={onMapPress}
-                  />
+                  >
+                    {hasFurtherTransit && (
+                      <View style={[styles.transferBadge, { backgroundColor: colors.accent, borderColor: colors.card }]}>
+                        <Ionicons name="swap-horizontal-outline" size={12} color={colors.primaryForeground} />
+                        <Text style={[styles.transferBadgeText, { color: colors.primaryForeground }]}>Aktarma</Text>
+                      </View>
+                    )}
+                  </Marker>
                 </>
               )}
             </Fragment>
@@ -162,4 +218,28 @@ export function RouteMap({
 const styles = StyleSheet.create({
   webLoading: { alignItems: 'center', justifyContent: 'center' },
   webLoadingText: { fontSize: 12 },
+  walkBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+    shadowOpacity: 0.18,
+    shadowRadius: 5,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 5,
+  },
+  walkBadgeText: { fontSize: 10, fontFamily: 'BricolageGrotesque_700Bold' },
+  transferBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    borderWidth: 1,
+    borderRadius: 10,
+    paddingHorizontal: 7,
+    paddingVertical: 4,
+  },
+  transferBadgeText: { fontSize: 9, fontFamily: 'BricolageGrotesque_800ExtraBold' },
 });

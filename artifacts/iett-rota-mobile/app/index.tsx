@@ -42,6 +42,10 @@ function makeLocationPlace(latitude: number, longitude: number, accuracy: number
   };
 }
 
+function formatDistance(meters: number) {
+  return meters < 1000 ? `${Math.round(meters)} m` : `${(meters / 1000).toFixed(1)} km`;
+}
+
 function usePlannerModel() {
   const [from, setFrom] = useState<Place | null>(null);
   const [to, setTo] = useState<Place | null>(null);
@@ -374,12 +378,28 @@ function PlannerScreen({
         </Text>
       )}
 
-      {activeJourney && !mapOnly && (
-        <View style={[styles.mapHint, { backgroundColor: colors.card, borderColor: colors.border }]}>
+      {activeJourney && (
+        <View
+          testID={`map-route-summary-${selected}`}
+          accessibilityLabel={`${activeJourney.transfers === 0 ? 'Aktarmasız' : `${activeJourney.transfers} aktarma`}, yaklaşık ${formatDistance(activeJourney.walkMeters)} yürüme`}
+          style={[
+            styles.mapHint,
+            {
+              top: mapOnly ? insets.top + 58 : Platform.OS === 'web' ? 70 : insets.top + 8,
+              backgroundColor: colors.card,
+              borderColor: colors.border,
+            },
+          ]}
+        >
           <Ionicons name="map-outline" size={14} color={colors.primary} />
-          <Text style={[styles.mapHintText, { color: colors.foreground }]} numberOfLines={1}>
-            {activeJourney.departureTime}–{activeJourney.arrivalTime} güzergâhı haritada
-          </Text>
+          <View style={styles.mapHintCopy}>
+            <Text style={[styles.mapHintText, { color: colors.foreground }]} numberOfLines={1}>
+              {activeJourney.departureTime}–{activeJourney.arrivalTime} · Rota {selected! + 1}
+            </Text>
+            <Text style={[styles.mapHintMeta, { color: colors.mutedForeground }]} numberOfLines={1}>
+              {activeJourney.transfers === 0 ? 'Aktarmasız' : `${activeJourney.transfers} aktarma`} · yaklaşık {formatDistance(activeJourney.walkMeters)} yürüme
+            </Text>
+          </View>
         </View>
       )}
     </View>
@@ -574,8 +594,10 @@ const styles = StyleSheet.create({
   loadingText: { fontSize: 12 },
   notice: { marginTop: 9, fontSize: 10, lineHeight: 15 },
   attribution: { marginTop: 13, fontSize: 9, textAlign: 'center' },
-  mapHint: { position: 'absolute', top: Platform.OS === 'web' ? 70 : 54, left: 15, right: 15, minHeight: 32, borderWidth: 1, borderRadius: 20, paddingHorizontal: 11, flexDirection: 'row', alignItems: 'center', gap: 6 },
-  mapHintText: { flex: 1, fontSize: 10, fontFamily: 'BricolageGrotesque_600SemiBold' },
+  mapHint: { position: 'absolute', left: 15, right: 15, minHeight: 45, borderWidth: 1, borderRadius: 14, paddingHorizontal: 11, paddingVertical: 6, flexDirection: 'row', alignItems: 'center', gap: 7, zIndex: 5 },
+  mapHintCopy: { flex: 1, minWidth: 0 },
+  mapHintText: { fontSize: 10, fontFamily: 'BricolageGrotesque_700Bold' },
+  mapHintMeta: { marginTop: 2, fontSize: 10 },
   mapModeButton: { position: 'absolute', left: 14, zIndex: 20, minHeight: 38, paddingHorizontal: 12, borderWidth: 1, borderRadius: 20, flexDirection: 'row', alignItems: 'center', gap: 6, shadowColor: '#0c2231', shadowOpacity: 0.12, shadowRadius: 10, shadowOffset: { width: 0, height: 3 }, elevation: 5 },
   mapModeButtonText: { fontSize: 11, fontFamily: 'BricolageGrotesque_700Bold' },
   mapAttribution: { position: 'absolute', left: 10, paddingHorizontal: 7, paddingVertical: 4, borderRadius: 7, overflow: 'hidden', fontSize: 9 },
