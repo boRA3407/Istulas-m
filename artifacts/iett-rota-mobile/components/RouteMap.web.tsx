@@ -7,11 +7,15 @@ export function RouteMap({
   to,
   journeys,
   selectedIndex,
+  mapOnly,
+  onMapPress,
 }: {
   from: Place | null;
   to: Place | null;
   journeys: Journey[];
   selectedIndex: number;
+  mapOnly: boolean;
+  onMapPress: () => void;
 }) {
   const selected = journeys[selectedIndex] ?? null;
   const points = [
@@ -19,12 +23,13 @@ export function RouteMap({
     ...(to ? [{ latitude: to.latitude, longitude: to.longitude }] : []),
     ...(selected?.legs.flatMap((leg) => leg.path) ?? []),
   ];
+  const padding = mapOnly ? 0.009 : 0.035;
   const bounds = points.length
     ? {
-        west: Math.min(...points.map((point) => point.longitude)) - 0.035,
-        south: Math.min(...points.map((point) => point.latitude)) - 0.025,
-        east: Math.max(...points.map((point) => point.longitude)) + 0.035,
-        north: Math.max(...points.map((point) => point.latitude)) + 0.025,
+        west: Math.min(...points.map((point) => point.longitude)) - padding,
+        south: Math.min(...points.map((point) => point.latitude)) - padding * 0.72,
+        east: Math.max(...points.map((point) => point.longitude)) + padding,
+        north: Math.max(...points.map((point) => point.latitude)) + padding * 0.72,
       }
     : DEFAULT_BOUNDS;
   const marker = from ?? to;
@@ -38,6 +43,7 @@ export function RouteMap({
     <iframe
       title="İstanbul haritası"
       src={`https://www.openstreetmap.org/export/embed.html?${params.toString()}`}
+      onFocus={() => onMapPress()}
       style={{
         position: 'absolute',
         inset: 0,

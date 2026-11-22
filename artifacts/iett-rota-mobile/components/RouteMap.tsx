@@ -17,11 +17,15 @@ export function RouteMap({
   to,
   journeys,
   selectedIndex,
+  mapOnly,
+  onMapPress,
 }: {
   from: Place | null;
   to: Place | null;
   journeys: Journey[];
   selectedIndex: number;
+  mapOnly: boolean;
+  onMapPress: () => void;
 }) {
   const colors = useColors();
   const mapRef = useRef<MapView>(null);
@@ -43,7 +47,12 @@ export function RouteMap({
 
   useEffect(() => {
     if (!ready || !mapRef.current) return;
-    const edgePadding = { top: 90, right: 38, bottom: Math.round(height * 0.57), left: 38 };
+    const edgePadding = {
+      top: mapOnly ? 70 : 90,
+      right: 38,
+      bottom: mapOnly ? 90 : Math.round(height * 0.57),
+      left: 38,
+    };
     if (selected && routePoints.length > 1) {
       mapRef.current.fitToCoordinates(routePoints, { edgePadding, animated: true });
       return;
@@ -65,7 +74,7 @@ export function RouteMap({
         500,
       );
     }
-  }, [from, to, selected, routePoints, ready, height]);
+  }, [from, to, selected, routePoints, ready, height, mapOnly]);
 
   if (Platform.OS === 'web' && !mounted) {
     return (
@@ -84,6 +93,7 @@ export function RouteMap({
         mapType={Platform.OS === 'android' ? 'none' : 'standard'}
         rotateEnabled={false}
         onMapReady={() => setReady(true)}
+        onPress={onMapPress}
         testID="map-view"
       >
         <UrlTile
@@ -105,6 +115,7 @@ export function RouteMap({
                   strokeColor={color}
                   strokeWidth={leg.type === 'walk' ? 4 : 6}
                   lineDashPattern={leg.type === 'walk' ? [6, 6] : undefined}
+                  onPress={onMapPress}
                 />
               )}
               {leg.type === 'transit' && (
@@ -113,10 +124,12 @@ export function RouteMap({
                     coordinate={{ latitude: leg.from.latitude, longitude: leg.from.longitude }}
                     title={`Bin: ${leg.from.name}`}
                     description={`${leg.lineCode} · ${leg.headsign ?? ''}`}
+                    onPress={onMapPress}
                   />
                   <Marker
                     coordinate={{ latitude: leg.to.latitude, longitude: leg.to.longitude }}
                     title={`İn: ${leg.to.name}`}
+                    onPress={onMapPress}
                   />
                 </>
               )}
@@ -128,6 +141,7 @@ export function RouteMap({
             coordinate={{ latitude: from.latitude, longitude: from.longitude }}
             title={`A · ${from.name}`}
             pinColor={colors.primary}
+            onPress={onMapPress}
             testID="marker-from"
           />
         )}
@@ -136,6 +150,7 @@ export function RouteMap({
             coordinate={{ latitude: to.latitude, longitude: to.longitude }}
             title={`B · ${to.name}`}
             pinColor={colors.accent}
+            onPress={onMapPress}
             testID="marker-to"
           />
         )}

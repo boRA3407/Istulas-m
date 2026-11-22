@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Animated,
   ActivityIndicator,
   Alert,
   Keyboard,
@@ -117,10 +118,23 @@ function PlannerScreen({
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const [expanded, setExpanded] = useState(true);
+  const [mapOnly, setMapOnly] = useState(false);
+  const [sheetHeight, setSheetHeight] = useState(0);
+  const sheetTranslation = useRef(new Animated.Value(0)).current;
   const { from, to, plan, journeys, selected, same } = model;
   const activeJourney = selected == null ? null : journeys[selected] ?? null;
   const contentPaddingTop = Platform.OS === 'web' ? insets.top + 67 : 8;
   const contentPaddingBottom = insets.bottom + (Platform.OS === 'web' ? 34 : 18);
+
+  useEffect(() => {
+    const animation = Animated.timing(sheetTranslation, {
+      toValue: mapOnly ? sheetHeight : 0,
+      duration: 260,
+      useNativeDriver: Platform.OS !== 'web',
+    });
+    animation.start();
+    return () => animation.stop();
+  }, [mapOnly, sheetHeight, sheetTranslation]);
 
   const choosePlace = (endpoint: Endpoint, place: Place | null) => {
     onManualChange();
@@ -191,8 +205,33 @@ function PlannerScreen({
 
   return (
     <View style={[styles.root, { backgroundColor: colors.background }]}>
-      <RouteMap from={from} to={to} journeys={journeys} selectedIndex={selected ?? -1} />
-      <View
+      <RouteMap
+        from={from}
+        to={to}
+        journeys={journeys}
+        selectedIndex={selected ?? -1}
+        mapOnly={mapOnly}
+        onMapPress={() => setMapOnly((current) => !current)}
+      />
+      {(Platform.OS === 'web' || mapOnly) && (
+        <Pressable
+          testID={mapOnly ? 'button-show-route-panel' : 'button-expand-map'}
+          accessibilityRole="button"
+          accessibilityLabel={mapOnly ? 'Rota panelini göster' : 'Haritayı tam ekran göster'}
+          onPress={() => setMapOnly((current) => !current)}
+          style={({ pressed }) => [
+            styles.mapModeButton,
+            { top: insets.top + 12, backgroundColor: colors.card, borderColor: colors.border },
+            pressed && styles.pressed,
+          ]}
+        >
+          <Ionicons name={mapOnly ? 'chevron-down-outline' : 'expand-outline'} size={16} color={colors.primary} />
+          <Text style={[styles.mapModeButtonText, { color: colors.foreground }]}>
+            {mapOnly ? 'Paneli aç' : 'Haritayı büyüt'}
+          </Text>
+        </Pressable>
+      )}
+      <Animated.View
         style={[
           styles.sheet,
           {
@@ -200,8 +239,12 @@ function PlannerScreen({
             backgroundColor: colors.background,
             borderColor: colors.border,
             shadowColor: colors.foreground,
+            transform: [{ translateY: sheetTranslation }],
           },
         ]}
+        onLayout={(event) => setSheetHeight(event.nativeEvent.layout.height)}
+        pointerEvents={mapOnly ? 'none' : 'auto'}
+        importantForAccessibility={mapOnly ? 'no-hide-descendants' : 'auto'}
       >
         <KeyboardAwareScrollViewCompat
           style={styles.sheetScroll}
@@ -318,9 +361,20 @@ function PlannerScreen({
             Sefer saatleri planlıdır · Harita © OpenStreetMap
           </Text>
         </KeyboardAwareScrollViewCompat>
-      </View>
+      </Animated.View>
 
-      {activeJourney && (
+      {mapOnly && (
+        <Text
+          style={[
+            styles.mapAttribution,
+            { bottom: Math.max(insets.bottom, 10), backgroundColor: colors.card, color: colors.mutedForeground },
+          ]}
+        >
+          Harita © OpenStreetMap
+        </Text>
+      )}
+
+      {activeJourney && !mapOnly && (
         <View style={[styles.mapHint, { backgroundColor: colors.card, borderColor: colors.border }]}>
           <Ionicons name="map-outline" size={14} color={colors.primary} />
           <Text style={[styles.mapHintText, { color: colors.foreground }]} numberOfLines={1}>
@@ -522,5 +576,8 @@ const styles = StyleSheet.create({
   attribution: { marginTop: 13, fontSize: 9, textAlign: 'center' },
   mapHint: { position: 'absolute', top: Platform.OS === 'web' ? 70 : 54, left: 15, right: 15, minHeight: 32, borderWidth: 1, borderRadius: 20, paddingHorizontal: 11, flexDirection: 'row', alignItems: 'center', gap: 6 },
   mapHintText: { flex: 1, fontSize: 10, fontFamily: 'BricolageGrotesque_600SemiBold' },
+  mapModeButton: { position: 'absolute', left: 14, zIndex: 20, minHeight: 38, paddingHorizontal: 12, borderWidth: 1, borderRadius: 20, flexDirection: 'row', alignItems: 'center', gap: 6, shadowColor: '#0c2231', shadowOpacity: 0.12, shadowRadius: 10, shadowOffset: { width: 0, height: 3 }, elevation: 5 },
+  mapModeButtonText: { fontSize: 11, fontFamily: 'BricolageGrotesque_700Bold' },
+  mapAttribution: { position: 'absolute', left: 10, paddingHorizontal: 7, paddingVertical: 4, borderRadius: 7, overflow: 'hidden', fontSize: 9 },
   pressed: { opacity: 0.65 },
 });
