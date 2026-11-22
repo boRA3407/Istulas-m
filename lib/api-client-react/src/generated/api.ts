@@ -35,10 +35,12 @@ import type {
   LineTimetable,
   ListLinesParams,
   ListStopsParams,
+  PlanTripParams,
   StopDepartures,
   StopDetail,
   StopList,
-  StopSchedule
+  StopSchedule,
+  TripPlan
 } from './api.schemas';
 
 import { customFetch } from '../custom-fetch';
@@ -1043,6 +1045,122 @@ export function useGetLineTimetable<TData = Awaited<ReturnType<typeof getLineTim
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
   const queryOptions = getGetLineTimetableQueryOptions(code,params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getPlanTripUrl = (params: PlanTripParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/plan?${stringifiedParams}` : `/api/plan`
+}
+
+/**
+ * Başlangıç (`from`) ve varış (`to`) durak kodları için, her iki noktanın `radius` metre
+ * çevresindeki duraklardan geçen aktarmasız hatları bulur. Her hat için güzergâh üzerinde
+ * başlangıca en yakın durak (biniş) ve varışa en yakın durak (iniş) seçilir; biniş durağının
+ * iniş durağından önce gelmesi gerekir. Seçenekler, verilen andan (varsayılan: şimdi) sonraki
+ * ilk varış saatine göre sıralanır. Her seçenek, güzergâhın haritaya çizilebilmesi için biniş ile iniş
+ * arasındaki tüm durakları (`path`) ve sıradaki kalkışları (`departures`) içerir.
+ * Biniş ve iniş durağındaki saatlerde yalnızca hattın ilk/son durağı çizelgeden birebir gelir;
+ * diğerleri mesafeye göre hesaplanır ve `estimated: true` ile işaretlenir.
+ * @summary İki durak arası aktarmasız otobüs seçenekleri
+ */
+export const planTrip = async (params: PlanTripParams, options?: Parameters<typeof customFetch>[1]): Promise<TripPlan> => {
+
+  return customFetch<TripPlan>(getPlanTripUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getPlanTripQueryKey = (params?: PlanTripParams,) => {
+    return [
+    `/api/plan`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getPlanTripQueryOptions = <TData = Awaited<ReturnType<typeof planTrip>>, TError = ErrorType<ErrorResponse>>(params: PlanTripParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof planTrip>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getPlanTripQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof planTrip>>> = ({ signal }) => planTrip(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof planTrip>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type PlanTripQueryResult = NonNullable<Awaited<ReturnType<typeof planTrip>>>
+export type PlanTripQueryError = ErrorType<ErrorResponse>
+
+
+export function usePlanTrip<TData = Awaited<ReturnType<typeof planTrip>>, TError = ErrorType<ErrorResponse>>(
+ params: PlanTripParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof planTrip>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof planTrip>>,
+          TError,
+          Awaited<ReturnType<typeof planTrip>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function usePlanTrip<TData = Awaited<ReturnType<typeof planTrip>>, TError = ErrorType<ErrorResponse>>(
+ params: PlanTripParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof planTrip>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof planTrip>>,
+          TError,
+          Awaited<ReturnType<typeof planTrip>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function usePlanTrip<TData = Awaited<ReturnType<typeof planTrip>>, TError = ErrorType<ErrorResponse>>(
+ params: PlanTripParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof planTrip>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary İki durak arası aktarmasız otobüs seçenekleri
+ */
+
+export function usePlanTrip<TData = Awaited<ReturnType<typeof planTrip>>, TError = ErrorType<ErrorResponse>>(
+ params: PlanTripParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof planTrip>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getPlanTripQueryOptions(params,options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 

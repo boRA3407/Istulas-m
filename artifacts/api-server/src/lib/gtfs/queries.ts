@@ -13,7 +13,7 @@ function dayTypeOfDow(dow: number): DayType {
 }
 
 /** Verilen takvim gününde geçerli servis kimlikleri (haftanın günü + tarih aralığı). */
-function servicesForDate(ds: Dataset, date: string): string[] {
+export function servicesForDate(ds: Dataset, date: string): string[] {
   const dayIndex = (dowOf(date) + 6) % 7;
   const compact = date.replaceAll("-", "");
   return ds.services
@@ -29,7 +29,7 @@ function servicesForDayType(ds: Dataset, day: DayType): string[] {
 
 const formatCompact = (d: string) => `${d.slice(6, 8)}.${d.slice(4, 6)}.${d.slice(0, 4)}`;
 
-function coverageNotice(ds: Dataset): string {
+export function coverageNotice(ds: Dataset): string {
   return `Çizelge verisi ${formatCompact(ds.validFrom)} – ${formatCompact(ds.validTo)} tarihlerini kapsıyor.`;
 }
 

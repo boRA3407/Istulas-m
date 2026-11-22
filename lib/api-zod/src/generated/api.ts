@@ -298,3 +298,102 @@ export const GetLineTimetableResponse = zod.object({
 })
 
 
+/**
+ * Başlangıç (`from`) ve varış (`to`) durak kodları için, her iki noktanın `radius` metre
+ * çevresindeki duraklardan geçen aktarmasız hatları bulur. Her hat için güzergâh üzerinde
+ * başlangıca en yakın durak (biniş) ve varışa en yakın durak (iniş) seçilir; biniş durağının
+ * iniş durağından önce gelmesi gerekir. Seçenekler, verilen andan (varsayılan: şimdi) sonraki
+ * ilk varış saatine göre sıralanır. Her seçenek, güzergâhın haritaya çizilebilmesi için biniş ile iniş
+ * arasındaki tüm durakları (`path`) ve sıradaki kalkışları (`departures`) içerir.
+ * Biniş ve iniş durağındaki saatlerde yalnızca hattın ilk/son durağı çizelgeden birebir gelir;
+ * diğerleri mesafeye göre hesaplanır ve `estimated: true` ile işaretlenir.
+ * @summary İki durak arası aktarmasız otobüs seçenekleri
+ */
+export const planTripQueryRadiusDefault = 500;
+export const planTripQueryRadiusMin = 50;
+export const planTripQueryRadiusMax = 2000;
+
+export const planTripQueryLimitDefault = 8;
+export const planTripQueryLimitMax = 30;
+
+export const planTripQueryDeparturesPerLineDefault = 3;
+export const planTripQueryDeparturesPerLineMax = 10;
+
+
+
+export const PlanTripQueryParams = zod.object({
+  "from": zod.coerce.string().describe('Başlangıç durağının İETT durak kodu'),
+  "to": zod.coerce.string().describe('Varış durağının İETT durak kodu'),
+  "at": zod.coerce.string().optional().describe('Sorgulanan an (ISO 8601). Saat dilimi yazılmazsa İstanbul saati kabul edilir. Varsayılan: şimdi.\n'),
+  "radius": zod.coerce.number().int().min(planTripQueryRadiusMin).max(planTripQueryRadiusMax).default(planTripQueryRadiusDefault).describe('Başlangıç ve varış noktasından en fazla kaç metre uzaktaki duraklara binilip inilebileceği'),
+  "limit": zod.coerce.number().int().min(1).max(planTripQueryLimitMax).default(planTripQueryLimitDefault).describe('Döndürülecek hat seçeneği sayısı'),
+  "departuresPerLine": zod.coerce.number().int().min(1).max(planTripQueryDeparturesPerLineMax).default(planTripQueryDeparturesPerLineDefault).describe('Her hat için döndürülecek sıradaki kalkış sayısı')
+})
+
+export const PlanTripResponse = zod.object({
+  "from": zod.object({
+  "code": zod.string().describe('İETT durak kodu'),
+  "name": zod.string(),
+  "direction": zod.string().nullable().describe('Durağın baktığı yön (ör. `KARTAL`)'),
+  "latitude": zod.number(),
+  "longitude": zod.number(),
+  "distanceMeters": zod.int().nullable().describe('Konum araması yapıldıysa verilen noktaya uzaklık')
+}),
+  "to": zod.object({
+  "code": zod.string().describe('İETT durak kodu'),
+  "name": zod.string(),
+  "direction": zod.string().nullable().describe('Durağın baktığı yön (ör. `KARTAL`)'),
+  "latitude": zod.number(),
+  "longitude": zod.number(),
+  "distanceMeters": zod.int().nullable().describe('Konum araması yapıldıysa verilen noktaya uzaklık')
+}),
+  "requestedAt": zod.string(),
+  "radiusMeters": zod.int(),
+  "notice": zod.string().nullable(),
+  "options": zod.array(zod.object({
+  "lineCode": zod.string(),
+  "routeName": zod.string(),
+  "headsign": zod.string().nullable(),
+  "direction": zod.int().nullable(),
+  "boardStop": zod.object({
+  "sequence": zod.int().describe('Durağın hattaki sırası (1\'den başlar)'),
+  "code": zod.string().nullable(),
+  "name": zod.string(),
+  "direction": zod.string().nullable(),
+  "latitude": zod.number(),
+  "longitude": zod.number(),
+  "distanceMeters": zod.int().nullable().describe('Biniş/iniş duraklarında, seçilen başlangıç/varış durağına kuş uçuşu uzaklık (m); ara duraklarda null')
+}),
+  "alightStop": zod.object({
+  "sequence": zod.int().describe('Durağın hattaki sırası (1\'den başlar)'),
+  "code": zod.string().nullable(),
+  "name": zod.string(),
+  "direction": zod.string().nullable(),
+  "latitude": zod.number(),
+  "longitude": zod.number(),
+  "distanceMeters": zod.int().nullable().describe('Biniş/iniş duraklarında, seçilen başlangıç/varış durağına kuş uçuşu uzaklık (m); ara duraklarda null')
+}),
+  "stopCount": zod.int().describe('Biniş durağından iniş durağına kaç durak ilerlendiği'),
+  "path": zod.array(zod.object({
+  "sequence": zod.int().describe('Durağın hattaki sırası (1\'den başlar)'),
+  "code": zod.string().nullable(),
+  "name": zod.string(),
+  "direction": zod.string().nullable(),
+  "latitude": zod.number(),
+  "longitude": zod.number(),
+  "distanceMeters": zod.int().nullable().describe('Biniş/iniş duraklarında, seçilen başlangıç/varış durağına kuş uçuşu uzaklık (m); ara duraklarda null')
+})).describe('Biniş ve iniş durakları dahil, güzergâh sırasıyla tüm duraklar (haritada çizgi çizmek için)'),
+  "departures": zod.array(zod.object({
+  "time": zod.string().describe('Biniş durağından kalkış saati (HH:MM, İstanbul saati)'),
+  "arrivalTime": zod.string().describe('İniş durağına varış saati (HH:MM)'),
+  "dateTime": zod.string().describe('Kalkışın tam zamanı (ISO 8601, +03:00)'),
+  "arrivalDateTime": zod.string().describe('Varışın tam zamanı (ISO 8601, +03:00)'),
+  "minutesUntil": zod.int().describe('Sorgulanan andan kalkışa kalan dakika'),
+  "durationMinutes": zod.int().describe('Biniş ile iniş arası planlanan yolculuk süresi (dakika)'),
+  "estimated": zod.boolean().describe('true ise biniş veya iniş saatlerinden biri mesafeye göre hesaplanmıştır'),
+  "tripId": zod.string()
+}))
+}))
+})
+
+

@@ -231,6 +231,67 @@ export interface LineTimetable {
   variants: TimetableVariant[];
 }
 
+export interface PlanStop {
+  /** Durağın hattaki sırası (1'den başlar) */
+  sequence: number;
+  /** @nullable */
+  code: string | null;
+  name: string;
+  /** @nullable */
+  direction: string | null;
+  latitude: number;
+  longitude: number;
+  /**
+     * Biniş/iniş duraklarında, seçilen başlangıç/varış durağına kuş uçuşu uzaklık (m); ara duraklarda null
+     * @nullable
+     */
+  distanceMeters: number | null;
+}
+
+export interface PlanDeparture {
+  /** Biniş durağından kalkış saati (HH:MM, İstanbul saati) */
+  time: string;
+  /** İniş durağına varış saati (HH:MM) */
+  arrivalTime: string;
+  /** Kalkışın tam zamanı (ISO 8601, +03:00) */
+  dateTime: string;
+  /** Varışın tam zamanı (ISO 8601, +03:00) */
+  arrivalDateTime: string;
+  /** Sorgulanan andan kalkışa kalan dakika */
+  minutesUntil: number;
+  /** Biniş ile iniş arası planlanan yolculuk süresi (dakika) */
+  durationMinutes: number;
+  /** true ise biniş veya iniş saatlerinden biri mesafeye göre hesaplanmıştır */
+  estimated: boolean;
+  tripId: string;
+}
+
+export interface PlanOption {
+  lineCode: string;
+  routeName: string;
+  /** @nullable */
+  headsign: string | null;
+  /** @nullable */
+  direction: number | null;
+  boardStop: PlanStop;
+  alightStop: PlanStop;
+  /** Biniş durağından iniş durağına kaç durak ilerlendiği */
+  stopCount: number;
+  /** Biniş ve iniş durakları dahil, güzergâh sırasıyla tüm duraklar (haritada çizgi çizmek için) */
+  path: PlanStop[];
+  departures: PlanDeparture[];
+}
+
+export interface TripPlan {
+  from: Stop;
+  to: Stop;
+  requestedAt: string;
+  radiusMeters: number;
+  /** @nullable */
+  notice: string | null;
+  options: PlanOption[];
+}
+
 /**
  * Yalnızca bu hattın seferlerini getir (ör. `29C`)
  */
@@ -348,5 +409,38 @@ day?: DayTypeParameter;
  * @pattern ^\d{4}-\d{2}-\d{2}$
  */
 date?: ServiceDateParameter;
+};
+
+export type PlanTripParams = {
+/**
+ * Başlangıç durağının İETT durak kodu
+ */
+from: string;
+/**
+ * Varış durağının İETT durak kodu
+ */
+to: string;
+/**
+ * Sorgulanan an (ISO 8601). Saat dilimi yazılmazsa İstanbul saati kabul edilir. Varsayılan: şimdi.
+ */
+at?: string;
+/**
+ * Başlangıç ve varış noktasından en fazla kaç metre uzaktaki duraklara binilip inilebileceği
+ * @minimum 50
+ * @maximum 2000
+ */
+radius?: number;
+/**
+ * Döndürülecek hat seçeneği sayısı
+ * @minimum 1
+ * @maximum 30
+ */
+limit?: number;
+/**
+ * Her hat için döndürülecek sıradaki kalkış sayısı
+ * @minimum 1
+ * @maximum 10
+ */
+departuresPerLine?: number;
 };
 

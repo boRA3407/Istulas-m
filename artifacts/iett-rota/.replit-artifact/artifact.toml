@@ -1,0 +1,28 @@
+kind = "web"
+previewPath = "/"
+title = "İETT Rota Planlayıcı"
+description = "İstanbul otobüs ve metrobüs duraklarından başlangıç ve varış durağı seçilen, güzergâhı haritada gösteren ve o güzergâhtan geçen hatların planlanan kalkış saatlerini, kalan dakikalarını ve yolculuk sürelerini listeleyen harita tabanlı rota planlayıcı."
+version = "1.0.0"
+id = "artifacts/iett-rota"
+router = "path"
+
+[[services]]
+name = "web"
+paths = [ "/" ]
+localPort = 18240
+
+[services.development]
+run = "pnpm --filter @workspace/iett-rota run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/iett-rota", "run", "build" ]
+serve = "static"
+publicDir = "artifacts/iett-rota/dist/public"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "18240"
+BASE_PATH = "/"

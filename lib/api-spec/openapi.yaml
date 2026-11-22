@@ -19,6 +19,8 @@ tags:
     description: Duraklar ve durak bazlı sefer saatleri
   - name: lines
     description: Hatlar ve hat bazlı sefer çizelgesi
+  - name: plan
+    description: İki durak arası aktarmasız yolculuk seçenekleri
 paths:
   /healthz:
     get:
@@ -306,6 +308,86 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
         "404":
           description: Hat bulunamadı
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /plan:
+    get:
+      operationId: planTrip
+      tags: [plan]
+      summary: İki durak arası aktarmasız otobüs seçenekleri
+      description: |
+        Başlangıç (`from`) ve varış (`to`) durak kodları için, her iki noktanın `radius` metre
+        çevresindeki duraklardan geçen aktarmasız hatları bulur. Her hat için güzergâh üzerinde
+        başlangıca en yakın durak (biniş) ve varışa en yakın durak (iniş) seçilir; biniş durağının
+        iniş durağından önce gelmesi gerekir. Seçenekler, verilen andan (varsayılan: şimdi) sonraki
+        ilk varış saatine göre sıralanır. Her seçenek, güzergâhın haritaya çizilebilmesi için biniş ile iniş
+        arasındaki tüm durakları (`path`) ve sıradaki kalkışları (`departures`) içerir.
+        Biniş ve iniş durağındaki saatlerde yalnızca hattın ilk/son durağı çizelgeden birebir gelir;
+        diğerleri mesafeye göre hesaplanır ve `estimated: true` ile işaretlenir.
+      parameters:
+        - name: from
+          in: query
+          required: true
+          description: Başlangıç durağının İETT durak kodu
+          schema:
+            type: string
+        - name: to
+          in: query
+          required: true
+          description: Varış durağının İETT durak kodu
+          schema:
+            type: string
+        - name: at
+          in: query
+          required: false
+          description: |
+            Sorgulanan an (ISO 8601). Saat dilimi yazılmazsa İstanbul saati kabul edilir. Varsayılan: şimdi.
+          schema:
+            type: string
+        - name: radius
+          in: query
+          required: false
+          description: Başlangıç ve varış noktasından en fazla kaç metre uzaktaki duraklara binilip inilebileceği
+          schema:
+            type: integer
+            minimum: 50
+            maximum: 2000
+            default: 500
+        - name: limit
+          in: query
+          required: false
+          description: Döndürülecek hat seçeneği sayısı
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 30
+            default: 8
+        - name: departuresPerLine
+          in: query
+          required: false
+          description: Her hat için döndürülecek sıradaki kalkış sayısı
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 10
+            default: 3
+      responses:
+        "200":
+          description: Yolculuk seçenekleri
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TripPlan"
+        "400":
+          description: Geçersiz istek
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Durak bulunamadı
           content:
             application/json:
               schema:
@@ -754,3 +836,126 @@ components:
         - serviceDate
         - notice
         - variants
+    PlanStop:
+      type: object
+      properties:
+        sequence:
+          type: integer
+          description: Durağın hattaki sırası (1'den başlar)
+        code:
+          type: ["string", "null"]
+        name:
+          type: string
+        direction:
+          type: ["string", "null"]
+        latitude:
+          type: number
+        longitude:
+          type: number
+        distanceMeters:
+          type: ["integer", "null"]
+          description: Biniş/iniş duraklarında, seçilen başlangıç/varış durağına kuş uçuşu uzaklık (m); ara duraklarda null
+      required:
+        - sequence
+        - code
+        - name
+        - direction
+        - latitude
+        - longitude
+        - distanceMeters
+    PlanDeparture:
+      type: object
+      properties:
+        time:
+          type: string
+          description: Biniş durağından kalkış saati (HH:MM, İstanbul saati)
+        arrivalTime:
+          type: string
+          description: İniş durağına varış saati (HH:MM)
+        dateTime:
+          type: string
+          description: Kalkışın tam zamanı (ISO 8601, +03:00)
+        arrivalDateTime:
+          type: string
+          description: Varışın tam zamanı (ISO 8601, +03:00)
+        minutesUntil:
+          type: integer
+          description: Sorgulanan andan kalkışa kalan dakika
+        durationMinutes:
+          type: integer
+          description: Biniş ile iniş arası planlanan yolculuk süresi (dakika)
+        estimated:
+          type: boolean
+          description: true ise biniş veya iniş saatlerinden biri mesafeye göre hesaplanmıştır
+        tripId:
+          type: string
+      required:
+        - time
+        - arrivalTime
+        - dateTime
+        - arrivalDateTime
+        - minutesUntil
+        - durationMinutes
+        - estimated
+        - tripId
+    PlanOption:
+      type: object
+      properties:
+        lineCode:
+          type: string
+        routeName:
+          type: string
+        headsign:
+          type: ["string", "null"]
+        direction:
+          type: ["integer", "null"]
+        boardStop:
+          $ref: "#/components/schemas/PlanStop"
+        alightStop:
+          $ref: "#/components/schemas/PlanStop"
+        stopCount:
+          type: integer
+          description: Biniş durağından iniş durağına kaç durak ilerlendiği
+        path:
+          type: array
+          description: Biniş ve iniş durakları dahil, güzergâh sırasıyla tüm duraklar (haritada çizgi çizmek için)
+          items:
+            $ref: "#/components/schemas/PlanStop"
+        departures:
+          type: array
+          items:
+            $ref: "#/components/schemas/PlanDeparture"
+      required:
+        - lineCode
+        - routeName
+        - headsign
+        - direction
+        - boardStop
+        - alightStop
+        - stopCount
+        - path
+        - departures
+    TripPlan:
+      type: object
+      properties:
+        from:
+          $ref: "#/components/schemas/Stop"
+        to:
+          $ref: "#/components/schemas/Stop"
+        requestedAt:
+          type: string
+        radiusMeters:
+          type: integer
+        notice:
+          type: ["string", "null"]
+        options:
+          type: array
+          items:
+            $ref: "#/components/schemas/PlanOption"
+      required:
+        - from
+        - to
+        - requestedAt
+        - radiusMeters
+        - notice
+        - options
