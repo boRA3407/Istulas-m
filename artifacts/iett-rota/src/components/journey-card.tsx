@@ -10,7 +10,8 @@ function arrivalLabel(minutes: number) {
   return `${Math.floor(minutes / 60)} sa ${minutes % 60} dk sonra yola çık`;
 }
 
-function vehicleCountdown(minutes: number) {
+function vehicleCountdown(minutes: number, mode?: string | null) {
+  if (mode === 'metrobus') return 'Şimdi gelecek';
   return minutes <= 0 ? 'şimdi' : `${minutes} dk sonra`;
 }
 
@@ -72,14 +73,16 @@ export function JourneyCard({
             {firstVehicle.lineCode} · {MODE_INFO[firstVehicle.mode ?? 'bus'].label}
           </span>
           <span className="shrink-0 font-mono text-base font-extrabold tabular-nums">{firstVehicle.startTime}</span>
-          <span className="shrink-0 text-sm font-bold">{vehicleCountdown(firstVehicle.minutesUntilStart)}</span>
+          <span className="shrink-0 text-sm font-bold">{vehicleCountdown(firstVehicle.minutesUntilStart, firstVehicle.mode)}</span>
         </div>
       )}
       <div className="mt-1 flex items-center gap-x-3 gap-y-1 pl-1 text-[11px] text-muted-foreground">
         <span data-testid={`text-transfers-${index}`}>{journey.transfers === 0 ? 'Aktarmasız' : `${journey.transfers} aktarma`}</span>
         <span>{transitCount} araç</span>
         <span>{distanceLabel(journey.walkMeters)} yürüme</span>
-        <span className="ml-auto">{arrivalLabel(journey.minutesUntilDeparture)}</span>
+        <span className="ml-auto">
+          {firstVehicle?.mode === 'metrobus' ? 'Metrobüs şimdi gelecek' : arrivalLabel(journey.minutesUntilDeparture)}
+        </span>
       </div>
 
       <div className="mt-2 flex flex-wrap items-center gap-1 pl-1" data-testid={`chain-journey-${index}`}>
@@ -134,8 +137,10 @@ export function JourneyCard({
                       <span className="font-mono text-xl font-extrabold tabular-nums">{leg.startTime}</span>
                       <span className="text-base font-bold">
                         {isTransfer
-                          ? leg.waitMinutes > 0 ? `${leg.waitMinutes} dk sonra gelir` : 'yürüyüşten sonra hemen'
-                          : vehicleCountdown(leg.minutesUntilStart)}
+                          ? leg.mode === 'metrobus'
+                            ? 'Şimdi gelecek'
+                            : leg.waitMinutes > 0 ? `${leg.waitMinutes} dk sonra gelir` : 'yürüyüşten sonra hemen'
+                          : vehicleCountdown(leg.minutesUntilStart, leg.mode)}
                       </span>
                     </div>
                     <div className="text-base font-semibold">
