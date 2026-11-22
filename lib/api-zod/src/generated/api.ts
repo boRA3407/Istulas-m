@@ -418,3 +418,149 @@ export const PlanTripResponse = zod.object({
 })
 
 
+/**
+ * Yazılan metne uyan yerleri (OpenStreetMap: semt, cadde, park, yapı vb., yalnızca İstanbul sınırları içinde)
+ * ve durak/istasyon/iskele adlarını birlikte döner. Harita araması en az 3 karakterle yapılır.
+ * Harita servisine ulaşılamazsa `warning` dolu gelir ve yalnızca durak sonuçları döner.
+ * Her sonucun koordinatı `GET /journey` için başlangıç ya da varış noktası olarak kullanılabilir.
+ * @summary Yer ve durak ara
+ */
+export const searchPlacesQueryQMin = 2;
+export const searchPlacesQueryQMax = 100;
+
+export const searchPlacesQueryLimitDefault = 10;
+export const searchPlacesQueryLimitMax = 20;
+
+
+
+export const SearchPlacesQueryParams = zod.object({
+  "q": zod.coerce.string().min(searchPlacesQueryQMin).max(searchPlacesQueryQMax).describe('Aranan metin (en az 2 karakter)'),
+  "limit": zod.coerce.number().int().min(1).max(searchPlacesQueryLimitMax).default(searchPlacesQueryLimitDefault).describe('Döndürülecek sonuç sayısı')
+})
+
+export const SearchPlacesResponse = zod.object({
+  "items": zod.array(zod.object({
+  "id": zod.string().describe('Sonucun kararlı kimliği (`osm:…` harita yeri, `stop:…` durak)'),
+  "name": zod.string(),
+  "subtitle": zod.string().nullable().describe('Semt/ilçe gibi ek bilgi'),
+  "kind": zod.enum(['place', 'stop']),
+  "mode": zod.union([zod.enum(['bus', 'metrobus', 'metro', 'tram', 'funicular', 'cablecar', 'ferry']).describe('Ulaşım türü (otobüs, metrobüs, metro, tramvay, füniküler, teleferik, vapur)'),zod.null()]).describe('Durak sonuçlarında ulaşım türü, harita yerlerinde null'),
+  "latitude": zod.number(),
+  "longitude": zod.number()
+})),
+  "warning": zod.string().nullable().describe('Harita araması yapılamadıysa nedeni')
+})
+
+
+/**
+ * Başlangıç ve varış koordinatları arasında, verilen andan (varsayılan: şimdi) sonra en erken varış
+ * sağlayan güzergâhı bulur. Başlangıç ve varış noktasının yürüme mesafesindeki (600 m, yoksa 1,2 km)
+ * tüm duraklar aday sayılır; böylece en yakın durak yerine güzergâha en uygun durak seçilir.
+ * Güzergâh yürüyüş ve araç adımlarından (`legs`) oluşur; her araç adımında hat, yön, biniş/iniş durağı,
+ * saatler ve aktarmada beklenecek süre vardır. Aktarmalarda yakındaki duraklar arasında en çok 250 m yürünür
+ * ve araçtan inip başka araca binmek için en az 2 dakika ayrılır.
+ * Daha az aktarmalı seçenekler, aktarmalı seçeneklerden en az 2 dakika geç varıyorsa birlikte listelenir;
+ * liste varış saatine göre sıralıdır (en erken önce). Her iki nokta 2 km'den yakınsa yürüyerek gitme
+ * seçeneği de eklenir. Aktarmalar yalnızca bu veri setindeki hatlarla yapılır (Marmaray, İDO, Turyol ve Dentur yok).
+ * @summary İki nokta arası aktarmalı en erken varış güzergâhı
+ */
+export const planJourneyQueryFromLatMin = -90;
+export const planJourneyQueryFromLatMax = 90;
+
+export const planJourneyQueryFromLonMin = -180;
+export const planJourneyQueryFromLonMax = 180;
+
+export const planJourneyQueryToLatMin = -90;
+export const planJourneyQueryToLatMax = 90;
+
+export const planJourneyQueryToLonMin = -180;
+export const planJourneyQueryToLonMax = 180;
+
+export const planJourneyQueryFromNameMax = 200;
+
+export const planJourneyQueryToNameMax = 200;
+
+export const planJourneyQueryMaxTransfersDefault = 3;
+export const planJourneyQueryMaxTransfersMin = 0;
+export const planJourneyQueryMaxTransfersMax = 4;
+
+
+
+export const PlanJourneyQueryParams = zod.object({
+  "fromLat": zod.coerce.number().min(planJourneyQueryFromLatMin).max(planJourneyQueryFromLatMax).describe('Başlangıç enlemi'),
+  "fromLon": zod.coerce.number().min(planJourneyQueryFromLonMin).max(planJourneyQueryFromLonMax).describe('Başlangıç boylamı'),
+  "toLat": zod.coerce.number().min(planJourneyQueryToLatMin).max(planJourneyQueryToLatMax).describe('Varış enlemi'),
+  "toLon": zod.coerce.number().min(planJourneyQueryToLonMin).max(planJourneyQueryToLonMax).describe('Varış boylamı'),
+  "fromName": zod.coerce.string().max(planJourneyQueryFromNameMax).optional().describe('Başlangıç noktasının görünen adı (yanıtta aynen döner)'),
+  "toName": zod.coerce.string().max(planJourneyQueryToNameMax).optional().describe('Varış noktasının görünen adı (yanıtta aynen döner)'),
+  "at": zod.coerce.string().optional().describe('Yola çıkış anı (ISO 8601). Saat dilimi yazılmazsa İstanbul saati kabul edilir. Varsayılan: şimdi.\n'),
+  "maxTransfers": zod.coerce.number().int().min(planJourneyQueryMaxTransfersMin).max(planJourneyQueryMaxTransfersMax).default(planJourneyQueryMaxTransfersDefault).describe('En fazla kaç aktarma yapılabileceği')
+})
+
+export const PlanJourneyResponse = zod.object({
+  "from": zod.object({
+  "name": zod.string(),
+  "latitude": zod.number(),
+  "longitude": zod.number()
+}),
+  "to": zod.object({
+  "name": zod.string(),
+  "latitude": zod.number(),
+  "longitude": zod.number()
+}),
+  "requestedAt": zod.string(),
+  "notice": zod.string().nullable(),
+  "journeys": zod.array(zod.object({
+  "departureTime": zod.string().describe('Başlangıç noktasından yola çıkış saati (HH:MM)'),
+  "arrivalTime": zod.string().describe('Varış noktasına ulaşma saati (HH:MM)'),
+  "departureDateTime": zod.string(),
+  "arrivalDateTime": zod.string(),
+  "minutesUntilDeparture": zod.int(),
+  "durationMinutes": zod.int(),
+  "transfers": zod.int().describe('Aktarma sayısı (araç sayısı − 1)'),
+  "walkMeters": zod.int().describe('Toplam yaklaşık yürüme mesafesi'),
+  "legs": zod.array(zod.object({
+  "type": zod.enum(['walk', 'transit']),
+  "from": zod.object({
+  "name": zod.string(),
+  "code": zod.string().nullable().describe('Durak kodu; başlangıç/varış noktalarında null'),
+  "direction": zod.string().nullable(),
+  "mode": zod.union([zod.enum(['bus', 'metrobus', 'metro', 'tram', 'funicular', 'cablecar', 'ferry']).describe('Ulaşım türü (otobüs, metrobüs, metro, tramvay, füniküler, teleferik, vapur)'),zod.null()]).describe('Durağın ulaşım türü; başlangıç/varış noktalarında null'),
+  "latitude": zod.number(),
+  "longitude": zod.number()
+}),
+  "to": zod.object({
+  "name": zod.string(),
+  "code": zod.string().nullable().describe('Durak kodu; başlangıç/varış noktalarında null'),
+  "direction": zod.string().nullable(),
+  "mode": zod.union([zod.enum(['bus', 'metrobus', 'metro', 'tram', 'funicular', 'cablecar', 'ferry']).describe('Ulaşım türü (otobüs, metrobüs, metro, tramvay, füniküler, teleferik, vapur)'),zod.null()]).describe('Durağın ulaşım türü; başlangıç/varış noktalarında null'),
+  "latitude": zod.number(),
+  "longitude": zod.number()
+}),
+  "startTime": zod.string().describe('Adımın başlangıç saati (HH:MM)'),
+  "endTime": zod.string().describe('Adımın bitiş saati (HH:MM)'),
+  "startDateTime": zod.string(),
+  "endDateTime": zod.string(),
+  "minutesUntilStart": zod.int().describe('İstek anından adımın başlamasına kalan dakika'),
+  "durationMinutes": zod.int(),
+  "meters": zod.int().nullable().describe('Yürüyüş adımında yaklaşık yürüme mesafesi'),
+  "waitMinutes": zod.int().describe('Bu araca binmeden önce durakta beklenecek dakika (aktarma bekleme süresi)'),
+  "estimated": zod.boolean().describe('Biniş veya iniş saati çizelgeden birebir değil, hesaplanmışsa true'),
+  "mode": zod.union([zod.enum(['bus', 'metrobus', 'metro', 'tram', 'funicular', 'cablecar', 'ferry']).describe('Ulaşım türü (otobüs, metrobüs, metro, tramvay, füniküler, teleferik, vapur)'),zod.null()]),
+  "lineCode": zod.string().nullable(),
+  "headsign": zod.string().nullable().describe('Aracın gittiği yön (son durak)'),
+  "routeName": zod.string().nullable(),
+  "stopCount": zod.int().nullable().describe('Araç adımında biniş ile iniş arasındaki durak sayısı'),
+  "path": zod.array(zod.object({
+  "name": zod.string(),
+  "code": zod.string().nullable().describe('Durak kodu; başlangıç/varış noktalarında null'),
+  "direction": zod.string().nullable(),
+  "mode": zod.union([zod.enum(['bus', 'metrobus', 'metro', 'tram', 'funicular', 'cablecar', 'ferry']).describe('Ulaşım türü (otobüs, metrobüs, metro, tramvay, füniküler, teleferik, vapur)'),zod.null()]).describe('Durağın ulaşım türü; başlangıç/varış noktalarında null'),
+  "latitude": zod.number(),
+  "longitude": zod.number()
+})).describe('Haritaya çizmek için adımın geçtiği noktalar (araçta tüm duraklar, yürüyüşte iki uç)')
+}).describe('Yürüyüş (`walk`) ya da tek bir araçla yolculuk (`transit`)'))
+}))
+})
+
+

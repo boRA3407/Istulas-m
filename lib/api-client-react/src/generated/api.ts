@@ -31,12 +31,16 @@ import type {
   GetStopDeparturesParams,
   GetStopScheduleParams,
   HealthStatus,
+  JourneyPlan,
   LineDetail,
   LineList,
   LineTimetable,
   ListLinesParams,
   ListStopsParams,
+  PlaceList,
+  PlanJourneyParams,
   PlanTripParams,
+  SearchPlacesParams,
   StopDepartures,
   StopDetail,
   StopList,
@@ -1162,6 +1166,235 @@ export function usePlanTrip<TData = Awaited<ReturnType<typeof planTrip>>, TError
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
   const queryOptions = getPlanTripQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getSearchPlacesUrl = (params: SearchPlacesParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/places?${stringifiedParams}` : `/api/places`
+}
+
+/**
+ * Yazılan metne uyan yerleri (OpenStreetMap: semt, cadde, park, yapı vb., yalnızca İstanbul sınırları içinde)
+ * ve durak/istasyon/iskele adlarını birlikte döner. Harita araması en az 3 karakterle yapılır.
+ * Harita servisine ulaşılamazsa `warning` dolu gelir ve yalnızca durak sonuçları döner.
+ * Her sonucun koordinatı `GET /journey` için başlangıç ya da varış noktası olarak kullanılabilir.
+ * @summary Yer ve durak ara
+ */
+export const searchPlaces = async (params: SearchPlacesParams, options?: Parameters<typeof customFetch>[1]): Promise<PlaceList> => {
+
+  return customFetch<PlaceList>(getSearchPlacesUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getSearchPlacesQueryKey = (params?: SearchPlacesParams,) => {
+    return [
+    `/api/places`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getSearchPlacesQueryOptions = <TData = Awaited<ReturnType<typeof searchPlaces>>, TError = ErrorType<ErrorResponse>>(params: SearchPlacesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof searchPlaces>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getSearchPlacesQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof searchPlaces>>> = ({ signal }) => searchPlaces(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof searchPlaces>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type SearchPlacesQueryResult = NonNullable<Awaited<ReturnType<typeof searchPlaces>>>
+export type SearchPlacesQueryError = ErrorType<ErrorResponse>
+
+
+export function useSearchPlaces<TData = Awaited<ReturnType<typeof searchPlaces>>, TError = ErrorType<ErrorResponse>>(
+ params: SearchPlacesParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof searchPlaces>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof searchPlaces>>,
+          TError,
+          Awaited<ReturnType<typeof searchPlaces>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useSearchPlaces<TData = Awaited<ReturnType<typeof searchPlaces>>, TError = ErrorType<ErrorResponse>>(
+ params: SearchPlacesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof searchPlaces>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof searchPlaces>>,
+          TError,
+          Awaited<ReturnType<typeof searchPlaces>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useSearchPlaces<TData = Awaited<ReturnType<typeof searchPlaces>>, TError = ErrorType<ErrorResponse>>(
+ params: SearchPlacesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof searchPlaces>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Yer ve durak ara
+ */
+
+export function useSearchPlaces<TData = Awaited<ReturnType<typeof searchPlaces>>, TError = ErrorType<ErrorResponse>>(
+ params: SearchPlacesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof searchPlaces>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getSearchPlacesQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getPlanJourneyUrl = (params: PlanJourneyParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/journey?${stringifiedParams}` : `/api/journey`
+}
+
+/**
+ * Başlangıç ve varış koordinatları arasında, verilen andan (varsayılan: şimdi) sonra en erken varış
+ * sağlayan güzergâhı bulur. Başlangıç ve varış noktasının yürüme mesafesindeki (600 m, yoksa 1,2 km)
+ * tüm duraklar aday sayılır; böylece en yakın durak yerine güzergâha en uygun durak seçilir.
+ * Güzergâh yürüyüş ve araç adımlarından (`legs`) oluşur; her araç adımında hat, yön, biniş/iniş durağı,
+ * saatler ve aktarmada beklenecek süre vardır. Aktarmalarda yakındaki duraklar arasında en çok 250 m yürünür
+ * ve araçtan inip başka araca binmek için en az 2 dakika ayrılır.
+ * Daha az aktarmalı seçenekler, aktarmalı seçeneklerden en az 2 dakika geç varıyorsa birlikte listelenir;
+ * liste varış saatine göre sıralıdır (en erken önce). Her iki nokta 2 km'den yakınsa yürüyerek gitme
+ * seçeneği de eklenir. Aktarmalar yalnızca bu veri setindeki hatlarla yapılır (Marmaray, İDO, Turyol ve Dentur yok).
+ * @summary İki nokta arası aktarmalı en erken varış güzergâhı
+ */
+export const planJourney = async (params: PlanJourneyParams, options?: Parameters<typeof customFetch>[1]): Promise<JourneyPlan> => {
+
+  return customFetch<JourneyPlan>(getPlanJourneyUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getPlanJourneyQueryKey = (params?: PlanJourneyParams,) => {
+    return [
+    `/api/journey`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getPlanJourneyQueryOptions = <TData = Awaited<ReturnType<typeof planJourney>>, TError = ErrorType<ErrorResponse>>(params: PlanJourneyParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof planJourney>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getPlanJourneyQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof planJourney>>> = ({ signal }) => planJourney(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof planJourney>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type PlanJourneyQueryResult = NonNullable<Awaited<ReturnType<typeof planJourney>>>
+export type PlanJourneyQueryError = ErrorType<ErrorResponse>
+
+
+export function usePlanJourney<TData = Awaited<ReturnType<typeof planJourney>>, TError = ErrorType<ErrorResponse>>(
+ params: PlanJourneyParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof planJourney>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof planJourney>>,
+          TError,
+          Awaited<ReturnType<typeof planJourney>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function usePlanJourney<TData = Awaited<ReturnType<typeof planJourney>>, TError = ErrorType<ErrorResponse>>(
+ params: PlanJourneyParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof planJourney>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof planJourney>>,
+          TError,
+          Awaited<ReturnType<typeof planJourney>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function usePlanJourney<TData = Awaited<ReturnType<typeof planJourney>>, TError = ErrorType<ErrorResponse>>(
+ params: PlanJourneyParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof planJourney>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary İki nokta arası aktarmalı en erken varış güzergâhı
+ */
+
+export function usePlanJourney<TData = Awaited<ReturnType<typeof planJourney>>, TError = ErrorType<ErrorResponse>>(
+ params: PlanJourneyParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof planJourney>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getPlanJourneyQueryOptions(params,options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 

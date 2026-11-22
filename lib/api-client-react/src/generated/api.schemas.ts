@@ -319,6 +319,137 @@ export interface PlanOption {
   departures: PlanDeparture[];
 }
 
+export type PlaceKind = typeof PlaceKind[keyof typeof PlaceKind];
+
+
+export const PlaceKind = {
+  place: 'place',
+  stop: 'stop',
+} as const;
+
+export interface Place {
+  /** Sonucun kararlı kimliği (`osm:…` harita yeri, `stop:…` durak) */
+  id: string;
+  name: string;
+  /**
+     * Semt/ilçe gibi ek bilgi
+     * @nullable
+     */
+  subtitle: string | null;
+  kind: PlaceKind;
+  /** Durak sonuçlarında ulaşım türü, harita yerlerinde null */
+  mode: Mode | null;
+  latitude: number;
+  longitude: number;
+}
+
+export interface PlaceList {
+  items: Place[];
+  /**
+     * Harita araması yapılamadıysa nedeni
+     * @nullable
+     */
+  warning: string | null;
+}
+
+export interface JourneyPlace {
+  name: string;
+  latitude: number;
+  longitude: number;
+}
+
+export interface JourneyPoint {
+  name: string;
+  /**
+     * Durak kodu; başlangıç/varış noktalarında null
+     * @nullable
+     */
+  code: string | null;
+  /** @nullable */
+  direction: string | null;
+  /** Durağın ulaşım türü; başlangıç/varış noktalarında null */
+  mode: Mode | null;
+  latitude: number;
+  longitude: number;
+}
+
+export type JourneyLegType = typeof JourneyLegType[keyof typeof JourneyLegType];
+
+
+export const JourneyLegType = {
+  walk: 'walk',
+  transit: 'transit',
+} as const;
+
+/**
+ * Yürüyüş (`walk`) ya da tek bir araçla yolculuk (`transit`)
+ */
+export interface JourneyLeg {
+  type: JourneyLegType;
+  from: JourneyPoint;
+  to: JourneyPoint;
+  /** Adımın başlangıç saati (HH:MM) */
+  startTime: string;
+  /** Adımın bitiş saati (HH:MM) */
+  endTime: string;
+  startDateTime: string;
+  endDateTime: string;
+  /** İstek anından adımın başlamasına kalan dakika */
+  minutesUntilStart: number;
+  durationMinutes: number;
+  /**
+     * Yürüyüş adımında yaklaşık yürüme mesafesi
+     * @nullable
+     */
+  meters: number | null;
+  /** Bu araca binmeden önce durakta beklenecek dakika (aktarma bekleme süresi) */
+  waitMinutes: number;
+  /** Biniş veya iniş saati çizelgeden birebir değil, hesaplanmışsa true */
+  estimated: boolean;
+  mode: Mode | null;
+  /** @nullable */
+  lineCode: string | null;
+  /**
+     * Aracın gittiği yön (son durak)
+     * @nullable
+     */
+  headsign: string | null;
+  /** @nullable */
+  routeName: string | null;
+  /**
+     * Araç adımında biniş ile iniş arasındaki durak sayısı
+     * @nullable
+     */
+  stopCount: number | null;
+  /** Haritaya çizmek için adımın geçtiği noktalar (araçta tüm duraklar, yürüyüşte iki uç) */
+  path: JourneyPoint[];
+}
+
+export interface Journey {
+  /** Başlangıç noktasından yola çıkış saati (HH:MM) */
+  departureTime: string;
+  /** Varış noktasına ulaşma saati (HH:MM) */
+  arrivalTime: string;
+  departureDateTime: string;
+  arrivalDateTime: string;
+  minutesUntilDeparture: number;
+  durationMinutes: number;
+  /** Aktarma sayısı (araç sayısı − 1) */
+  transfers: number;
+  /** Toplam yaklaşık yürüme mesafesi */
+  walkMeters: number;
+  legs: JourneyLeg[];
+}
+
+export interface JourneyPlan {
+  from: JourneyPlace;
+  to: JourneyPlace;
+  requestedAt: string;
+  /** @nullable */
+  notice: string | null;
+  journeys: Journey[];
+}
+
 export interface TripPlan {
   from: Stop;
   to: Stop;
@@ -479,5 +610,67 @@ limit?: number;
  * @maximum 10
  */
 departuresPerLine?: number;
+};
+
+export type SearchPlacesParams = {
+/**
+ * Aranan metin (en az 2 karakter)
+ * @minLength 2
+ * @maxLength 100
+ */
+q: string;
+/**
+ * Döndürülecek sonuç sayısı
+ * @minimum 1
+ * @maximum 20
+ */
+limit?: number;
+};
+
+export type PlanJourneyParams = {
+/**
+ * Başlangıç enlemi
+ * @minimum -90
+ * @maximum 90
+ */
+fromLat: number;
+/**
+ * Başlangıç boylamı
+ * @minimum -180
+ * @maximum 180
+ */
+fromLon: number;
+/**
+ * Varış enlemi
+ * @minimum -90
+ * @maximum 90
+ */
+toLat: number;
+/**
+ * Varış boylamı
+ * @minimum -180
+ * @maximum 180
+ */
+toLon: number;
+/**
+ * Başlangıç noktasının görünen adı (yanıtta aynen döner)
+ * @maxLength 200
+ */
+fromName?: string;
+/**
+ * Varış noktasının görünen adı (yanıtta aynen döner)
+ * @maxLength 200
+ */
+toName?: string;
+/**
+ * Yola çıkış anı (ISO 8601). Saat dilimi yazılmazsa İstanbul saati kabul edilir. Varsayılan: şimdi.
+ */
+at?: string;
+/**
+ * En fazla kaç aktarma yapılabileceği
+ * @minimum 0
+ * @maximum 4
+ */
+maxTransfers?: number;
 };
 

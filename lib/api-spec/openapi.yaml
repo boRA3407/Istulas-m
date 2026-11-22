@@ -22,6 +22,10 @@ tags:
     description: Hatlar ve hat bazlı sefer çizelgesi
   - name: plan
     description: İki durak arası aktarmasız yolculuk seçenekleri
+  - name: places
+    description: Yer ve durak arama
+  - name: journey
+    description: İki nokta arası aktarmalı en erken varış güzergâhı
 paths:
   /healthz:
     get:
@@ -389,6 +393,138 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
         "404":
           description: Durak bulunamadı
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /places:
+    get:
+      operationId: searchPlaces
+      tags: [places]
+      summary: Yer ve durak ara
+      description: |
+        Yazılan metne uyan yerleri (OpenStreetMap: semt, cadde, park, yapı vb., yalnızca İstanbul sınırları içinde)
+        ve durak/istasyon/iskele adlarını birlikte döner. Harita araması en az 3 karakterle yapılır.
+        Harita servisine ulaşılamazsa `warning` dolu gelir ve yalnızca durak sonuçları döner.
+        Her sonucun koordinatı `GET /journey` için başlangıç ya da varış noktası olarak kullanılabilir.
+      parameters:
+        - name: q
+          in: query
+          required: true
+          description: Aranan metin (en az 2 karakter)
+          schema:
+            type: string
+            minLength: 2
+            maxLength: 100
+        - name: limit
+          in: query
+          required: false
+          description: Döndürülecek sonuç sayısı
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 20
+            default: 10
+      responses:
+        "200":
+          description: Eşleşen yerler
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PlaceList"
+        "400":
+          description: Geçersiz istek
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /journey:
+    get:
+      operationId: planJourney
+      tags: [journey]
+      summary: İki nokta arası aktarmalı en erken varış güzergâhı
+      description: |
+        Başlangıç ve varış koordinatları arasında, verilen andan (varsayılan: şimdi) sonra en erken varış
+        sağlayan güzergâhı bulur. Başlangıç ve varış noktasının yürüme mesafesindeki (600 m, yoksa 1,2 km)
+        tüm duraklar aday sayılır; böylece en yakın durak yerine güzergâha en uygun durak seçilir.
+        Güzergâh yürüyüş ve araç adımlarından (`legs`) oluşur; her araç adımında hat, yön, biniş/iniş durağı,
+        saatler ve aktarmada beklenecek süre vardır. Aktarmalarda yakındaki duraklar arasında en çok 250 m yürünür
+        ve araçtan inip başka araca binmek için en az 2 dakika ayrılır.
+        Daha az aktarmalı seçenekler, aktarmalı seçeneklerden en az 2 dakika geç varıyorsa birlikte listelenir;
+        liste varış saatine göre sıralıdır (en erken önce). Her iki nokta 2 km'den yakınsa yürüyerek gitme
+        seçeneği de eklenir. Aktarmalar yalnızca bu veri setindeki hatlarla yapılır (Marmaray, İDO, Turyol ve Dentur yok).
+      parameters:
+        - name: fromLat
+          in: query
+          required: true
+          description: Başlangıç enlemi
+          schema:
+            type: number
+            minimum: -90
+            maximum: 90
+        - name: fromLon
+          in: query
+          required: true
+          description: Başlangıç boylamı
+          schema:
+            type: number
+            minimum: -180
+            maximum: 180
+        - name: toLat
+          in: query
+          required: true
+          description: Varış enlemi
+          schema:
+            type: number
+            minimum: -90
+            maximum: 90
+        - name: toLon
+          in: query
+          required: true
+          description: Varış boylamı
+          schema:
+            type: number
+            minimum: -180
+            maximum: 180
+        - name: fromName
+          in: query
+          required: false
+          description: Başlangıç noktasının görünen adı (yanıtta aynen döner)
+          schema:
+            type: string
+            maxLength: 200
+        - name: toName
+          in: query
+          required: false
+          description: Varış noktasının görünen adı (yanıtta aynen döner)
+          schema:
+            type: string
+            maxLength: 200
+        - name: at
+          in: query
+          required: false
+          description: |
+            Yola çıkış anı (ISO 8601). Saat dilimi yazılmazsa İstanbul saati kabul edilir. Varsayılan: şimdi.
+          schema:
+            type: string
+        - name: maxTransfers
+          in: query
+          required: false
+          description: En fazla kaç aktarma yapılabileceği
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 4
+            default: 3
+      responses:
+        "200":
+          description: Güzergâh seçenekleri
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JourneyPlan"
+        "400":
+          description: Geçersiz istek
           content:
             application/json:
               schema:
@@ -995,6 +1131,220 @@ components:
         - stopCount
         - path
         - departures
+    Place:
+      type: object
+      properties:
+        id:
+          type: string
+          description: Sonucun kararlı kimliği (`osm:…` harita yeri, `stop:…` durak)
+        name:
+          type: string
+        subtitle:
+          type: ["string", "null"]
+          description: Semt/ilçe gibi ek bilgi
+        kind:
+          type: string
+          enum: [place, stop]
+        mode:
+          oneOf:
+            - $ref: "#/components/schemas/Mode"
+            - type: "null"
+          description: Durak sonuçlarında ulaşım türü, harita yerlerinde null
+        latitude:
+          type: number
+        longitude:
+          type: number
+      required:
+        - id
+        - name
+        - subtitle
+        - kind
+        - mode
+        - latitude
+        - longitude
+    PlaceList:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Place"
+        warning:
+          type: ["string", "null"]
+          description: Harita araması yapılamadıysa nedeni
+      required:
+        - items
+        - warning
+    JourneyPlace:
+      type: object
+      properties:
+        name:
+          type: string
+        latitude:
+          type: number
+        longitude:
+          type: number
+      required:
+        - name
+        - latitude
+        - longitude
+    JourneyPoint:
+      type: object
+      properties:
+        name:
+          type: string
+        code:
+          type: ["string", "null"]
+          description: Durak kodu; başlangıç/varış noktalarında null
+        direction:
+          type: ["string", "null"]
+        mode:
+          oneOf:
+            - $ref: "#/components/schemas/Mode"
+            - type: "null"
+          description: Durağın ulaşım türü; başlangıç/varış noktalarında null
+        latitude:
+          type: number
+        longitude:
+          type: number
+      required:
+        - name
+        - code
+        - direction
+        - mode
+        - latitude
+        - longitude
+    JourneyLeg:
+      type: object
+      description: Yürüyüş (`walk`) ya da tek bir araçla yolculuk (`transit`)
+      properties:
+        type:
+          type: string
+          enum: [walk, transit]
+        from:
+          $ref: "#/components/schemas/JourneyPoint"
+        to:
+          $ref: "#/components/schemas/JourneyPoint"
+        startTime:
+          type: string
+          description: Adımın başlangıç saati (HH:MM)
+        endTime:
+          type: string
+          description: Adımın bitiş saati (HH:MM)
+        startDateTime:
+          type: string
+        endDateTime:
+          type: string
+        minutesUntilStart:
+          type: integer
+          description: İstek anından adımın başlamasına kalan dakika
+        durationMinutes:
+          type: integer
+        meters:
+          type: ["integer", "null"]
+          description: Yürüyüş adımında yaklaşık yürüme mesafesi
+        waitMinutes:
+          type: integer
+          description: Bu araca binmeden önce durakta beklenecek dakika (aktarma bekleme süresi)
+        estimated:
+          type: boolean
+          description: Biniş veya iniş saati çizelgeden birebir değil, hesaplanmışsa true
+        mode:
+          oneOf:
+            - $ref: "#/components/schemas/Mode"
+            - type: "null"
+        lineCode:
+          type: ["string", "null"]
+        headsign:
+          type: ["string", "null"]
+          description: Aracın gittiği yön (son durak)
+        routeName:
+          type: ["string", "null"]
+        stopCount:
+          type: ["integer", "null"]
+          description: Araç adımında biniş ile iniş arasındaki durak sayısı
+        path:
+          type: array
+          description: Haritaya çizmek için adımın geçtiği noktalar (araçta tüm duraklar, yürüyüşte iki uç)
+          items:
+            $ref: "#/components/schemas/JourneyPoint"
+      required:
+        - type
+        - from
+        - to
+        - startTime
+        - endTime
+        - startDateTime
+        - endDateTime
+        - minutesUntilStart
+        - durationMinutes
+        - meters
+        - waitMinutes
+        - estimated
+        - mode
+        - lineCode
+        - headsign
+        - routeName
+        - stopCount
+        - path
+    Journey:
+      type: object
+      properties:
+        departureTime:
+          type: string
+          description: Başlangıç noktasından yola çıkış saati (HH:MM)
+        arrivalTime:
+          type: string
+          description: Varış noktasına ulaşma saati (HH:MM)
+        departureDateTime:
+          type: string
+        arrivalDateTime:
+          type: string
+        minutesUntilDeparture:
+          type: integer
+        durationMinutes:
+          type: integer
+        transfers:
+          type: integer
+          description: Aktarma sayısı (araç sayısı − 1)
+        walkMeters:
+          type: integer
+          description: Toplam yaklaşık yürüme mesafesi
+        legs:
+          type: array
+          items:
+            $ref: "#/components/schemas/JourneyLeg"
+      required:
+        - departureTime
+        - arrivalTime
+        - departureDateTime
+        - arrivalDateTime
+        - minutesUntilDeparture
+        - durationMinutes
+        - transfers
+        - walkMeters
+        - legs
+    JourneyPlan:
+      type: object
+      properties:
+        from:
+          $ref: "#/components/schemas/JourneyPlace"
+        to:
+          $ref: "#/components/schemas/JourneyPlace"
+        requestedAt:
+          type: string
+        notice:
+          type: ["string", "null"]
+        journeys:
+          type: array
+          items:
+            $ref: "#/components/schemas/Journey"
+      required:
+        - from
+        - to
+        - requestedAt
+        - notice
+        - journeys
     TripPlan:
       type: object
       properties:

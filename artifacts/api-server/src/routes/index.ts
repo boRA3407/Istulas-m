@@ -4,6 +4,8 @@ import datasetRouter from "./dataset";
 import stopsRouter from "./stops";
 import linesRouter from "./lines";
 import planRouter from "./plan";
+import placesRouter from "./places";
+import journeyRouter from "./journey";
 
 const router: IRouter = Router();
 
@@ -12,5 +14,7 @@ router.use(datasetRouter);
 router.use(stopsRouter);
 router.use(linesRouter);
 router.use(planRouter);
+router.use(placesRouter);
+router.use(journeyRouter);
 
 export default router;

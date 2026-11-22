@@ -78,6 +78,8 @@ export interface Dataset {
   validFrom: string;
   validTo: string;
   services: Service[];
+  /** Kodu olsun olmasın tüm duraklar; `Stop.index` bu dizideki sıradır. */
+  allStops: Stop[];
   /** Kodu olan, adına göre sıralı duraklar. */
   stops: Stop[];
   stopsByCode: Map<string, Stop>;
@@ -303,6 +305,7 @@ export function loadDataset(): Dataset {
     validFrom: sources.map((s) => s.validFrom).reduce((a, b) => (a < b ? a : b)),
     validTo: sources.map((s) => s.validTo).reduce((a, b) => (a > b ? a : b)),
     services,
+    allStops,
     stops: coded,
     stopsByCode,
     occurrences,
@@ -316,24 +319,42 @@ export function loadDataset(): Dataset {
 
 /**
  * Bir seferin `pos`. durağındaki saati (gün başından saniye).
- * Çizelgede saati olan duraklar birebir döner (güzergâh `estimatedPositions` ile işaretlediyse tahmini sayılır);
- * aradakiler duraklar arası mesafeye göre hesaplanır.
+ * Çizelgede saati olan duraklar birebir döner; aradakiler duraklar arası mesafeye göre hesaplanır.
  */
-export function timeAt(route: Route, trip: Trip, pos: number): { seconds: number; estimated: boolean } {
+export function secondsAt(route: Route, trip: Trip, pos: number): number {
   const tp = trip.tp;
   const n = tp.length / 2;
   for (let i = 0; i < n; i++) {
     const p = tp[2 * i]!;
     const s = tp[2 * i + 1]!;
-    if (p === pos) return { seconds: s, estimated: route.estimatedPositions?.has(pos) ?? false };
+    if (p === pos) return s;
     if (p > pos) {
-      if (i === 0) return { seconds: s, estimated: true };
+      if (i === 0) return s;
       const p0 = tp[2 * (i - 1)]!;
       const s0 = tp[2 * (i - 1) + 1]!;
       const span = route.cumulative[p]! - route.cumulative[p0]!;
       const ratio = span > 0 ? (route.cumulative[pos]! - route.cumulative[p0]!) / span : (pos - p0) / (p - p0);
-      return { seconds: s0 + (s - s0) * ratio, estimated: true };
+      return s0 + (s - s0) * ratio;
     }
   }
-  return { seconds: tp[2 * (n - 1) + 1]!, estimated: true };
+  return tp[2 * (n - 1) + 1]!;
+}
+
+/**
+ * `secondsAt` ile aynı saati verir ve değerin çizelgeden birebir mi geldiğini söyler:
+ * çizelgede saati olmayan duraklar ya da güzergâhın `estimatedPositions` ile işaretlediği duraklar tahmini sayılır.
+ */
+export function timeAt(route: Route, trip: Trip, pos: number): { seconds: number; estimated: boolean } {
+  const tp = trip.tp;
+  let published = false;
+  for (let i = 0; i < tp.length; i += 2) {
+    if (tp[i] === pos) {
+      published = true;
+      break;
+    }
+  }
+  return {
+    seconds: secondsAt(route, trip, pos),
+    estimated: !published || (route.estimatedPositions?.has(pos) ?? false),
+  };
 }
