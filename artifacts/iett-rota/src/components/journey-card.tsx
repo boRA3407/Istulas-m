@@ -1,5 +1,5 @@
 import type { Journey } from '@workspace/api-client-react';
-import { ArrowRight, Footprints, MapPin, Route as RouteIcon } from 'lucide-react';
+import { ArrowRight, ChevronDown, ChevronUp, Footprints, MapPin, Route as RouteIcon } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { cn } from '@/lib/utils';
 import { MODE_INFO } from '@/lib/mode';
@@ -55,9 +55,12 @@ export function JourneyCard({
           <ArrowRight className="h-3 w-3 shrink-0 text-muted-foreground" />
           <span className="font-mono text-lg font-bold tabular-nums">{journey.arrivalTime}</span>
         </div>
-        <div className="shrink-0 text-right">
-          <div className="text-sm font-semibold">{journey.durationMinutes} dk</div>
-          <div className="text-[10px] text-muted-foreground">toplam</div>
+        <div className="flex shrink-0 items-center gap-2">
+          <div className="text-right">
+            <div className="text-sm font-semibold">{journey.durationMinutes} dk</div>
+            <div className="text-[10px] text-muted-foreground">toplam</div>
+          </div>
+          {selected ? <ChevronUp className="h-4 w-4 text-muted-foreground" /> : <ChevronDown className="h-4 w-4 text-muted-foreground" />}
         </div>
       </div>
       {firstVehicle && (
@@ -98,19 +101,20 @@ export function JourneyCard({
         })}
       </div>
 
-      {selected && (
-        <div className="mt-3 border-t border-border pt-2.5 text-[11px] leading-[1.45]" data-testid={`details-journey-${index}`}>
+      {selected ? (
+        <div className="mt-3 border-t border-border pt-3 text-sm leading-relaxed" data-testid={`details-journey-${index}`}>
           <div className="relative space-y-0.5">
             {journey.legs.map((leg, legIndex) => {
               if (leg.type === 'walk') {
                 return (
-                  <div key={`${id}-detail-${legIndex}`} className="relative flex gap-2.5 pb-2">
-                    <span className="mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full bg-muted text-muted-foreground">
-                      {legIndex === 0 || legIndex === journey.legs.length - 1 ? <MapPin className="h-3 w-3" /> : <Footprints className="h-3 w-3" />}
+                  <div key={`${id}-detail-${legIndex}`} className="relative flex gap-3 pb-3">
+                    <span className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-full bg-muted text-muted-foreground">
+                      {legIndex === 0 || legIndex === journey.legs.length - 1 ? <MapPin className="h-4 w-4" /> : <Footprints className="h-4 w-4" />}
                     </span>
                     <div className="min-w-0 flex-1">
-                      <div className="font-medium">Yürü {distanceLabel(leg.meters)} · {leg.durationMinutes} dk</div>
-                      <div className="text-muted-foreground">{leg.startTime}–{leg.endTime} · {leg.from.name} → {leg.to.name}</div>
+                      <div className="font-semibold">Yürü {distanceLabel(leg.meters)} · {leg.durationMinutes} dk</div>
+                      <div className="text-[13px] text-muted-foreground">{leg.startTime}–{leg.endTime}</div>
+                      <div className="text-[13px] text-muted-foreground">{leg.from.name} → {leg.to.name}</div>
                     </div>
                   </div>
                 );
@@ -120,42 +124,49 @@ export function JourneyCard({
               const Icon = info.icon;
               const isTransfer = journey.legs.slice(0, legIndex).some((previous) => previous.type === 'transit');
               return (
-                <div key={`${id}-detail-${legIndex}`} className="relative flex gap-2.5 pb-2">
-                  <span className="mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full text-white" style={{ backgroundColor: info.color }}>
-                    <Icon className="h-3 w-3" />
+                <div key={`${id}-detail-${legIndex}`} className="relative flex gap-3 pb-3">
+                  <span className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-full text-white" style={{ backgroundColor: info.color }}>
+                    <Icon className="h-4 w-4" />
                   </span>
                   <div className="min-w-0 flex-1">
-                    <div className="mb-0.5 flex flex-wrap items-baseline gap-x-2 text-red-700 dark:text-red-400">
-                      <span className="text-[10px] font-bold uppercase tracking-wide">{isTransfer ? 'Aktarma aracı' : 'Gelecek araç'}</span>
-                      <span className="font-mono text-base font-extrabold tabular-nums">{leg.startTime}</span>
-                      <span className="text-sm font-bold">
+                    <div className="mb-1 flex flex-wrap items-baseline gap-x-2 text-red-700 dark:text-red-400">
+                      <span className="text-[11px] font-bold uppercase tracking-wide">{isTransfer ? 'Aktarma aracı' : 'Gelecek araç'}</span>
+                      <span className="font-mono text-xl font-extrabold tabular-nums">{leg.startTime}</span>
+                      <span className="text-base font-bold">
                         {isTransfer
                           ? leg.waitMinutes > 0 ? `${leg.waitMinutes} dk sonra gelir` : 'yürüyüşten sonra hemen'
                           : vehicleCountdown(leg.minutesUntilStart)}
                       </span>
                     </div>
-                    <div className="font-semibold">
+                    <div className="text-base font-semibold">
                       Bin: {leg.from.name}
-                      {leg.from.direction && <span className="font-normal text-muted-foreground"> · {leg.from.direction} yönü</span>}
+                      {leg.from.direction && <span className="text-sm font-normal text-muted-foreground"> · {leg.from.direction} yönü</span>}
                     </div>
-                    <div className="text-muted-foreground">
+                    <div className="text-[14px] text-muted-foreground">
                       <span className="font-semibold" style={{ color: info.color }}>{leg.lineCode} · {info.label}</span>
                       {leg.headsign && <> · yön {leg.headsign}</>}
                     </div>
-                    <div className="text-muted-foreground">
+                    <div className="text-[13px] text-muted-foreground">
                       {leg.startTime}–{leg.endTime} · {leg.stopCount} durak · {leg.durationMinutes} dk
-                      {leg.estimated && <span title="Tahmini saat"> · ~ tahmini</span>}
+                      {leg.estimated && <span title="Tahmini saat"> · yaklaşık</span>}
                     </div>
-                    <div className="text-muted-foreground">İn: <span className="font-medium text-foreground border-t-[#310c0c] border-r-[#310c0c] border-b-[#310c0c] border-l-[#310c0c]">{leg.to.name}</span></div>
+                    <div className="mt-1 rounded-lg border border-t-[#310c0c] border-r-[#310c0c] border-b-[#310c0c] border-l-[#310c0c] bg-muted/50 px-2.5 py-2">
+                      <div className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground">İneceğiniz durak</div>
+                      <div className="text-base font-bold text-foreground">{leg.to.name}</div>
+                    </div>
                   </div>
                 </div>
               );
             })}
           </div>
           <div className="flex items-center gap-1 border-t border-border pt-2 text-muted-foreground">
-            <RouteIcon className="h-3 w-3" />
+            <RouteIcon className="h-4 w-4" />
             Varış {journey.arrivalTime} · yaklaşık {journey.walkMeters} m yürüyüş
           </div>
+        </div>
+      ) : (
+        <div className="mt-2 flex items-center gap-1 pl-1 text-xs font-medium text-primary">
+          <span>Dokun: biniş, aktarma ve iniş ayrıntıları</span>
         </div>
       )}
     </motion.button>

@@ -86,7 +86,7 @@ function DataInfo() {
 export default function Planner() {
   const [from, setFrom] = useState<Place | null>(null);
   const [to, setTo] = useState<Place | null>(null);
-  const [selected, setSelected] = useState(0);
+  const [selected, setSelected] = useState<number | null>(null);
   const [expanded, setExpanded] = useState(true);
 
   const same = !!from && !!to && from.latitude === to.latitude && from.longitude === to.longitude;
@@ -107,7 +107,7 @@ export default function Planner() {
     },
   });
 
-  useEffect(() => setSelected(0), [from?.id, to?.id]);
+  useEffect(() => setSelected(null), [from?.id, to?.id]);
 
   const data = from && to && !same ? plan.data : undefined;
   const journeys = data?.journeys ?? [];
@@ -176,7 +176,7 @@ export default function Planner() {
             journey={journey}
             index={index}
             selected={index === selected}
-            onSelect={() => setSelected(index)}
+            onSelect={() => setSelected((current) => current === index ? null : index)}
           />
         ))}
         {data.notice && <div className="rounded-lg bg-secondary/70 p-2.5 text-xs text-secondary-foreground" data-testid="text-notice">{data.notice}</div>}
@@ -192,7 +192,7 @@ export default function Planner() {
   return (
     <div className="grain relative h-[100dvh] w-full overflow-hidden bg-background">
       <div className="absolute inset-x-0 top-0 h-[45dvh] md:inset-0 md:h-full">
-        <RouteMap from={from} to={to} journeys={journeys} selectedIndex={selected} />
+        <RouteMap from={from} to={to} journeys={journeys} selectedIndex={selected ?? -1} />
       </div>
 
       <aside
