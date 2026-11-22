@@ -1,0 +1,1 @@
+- [İETT GTFS data source quirks](iett-gtfs-data.md) — offline snapshot because İBB is geo-blocked; mojibake repair, sparse stop times, Orval Params collision.

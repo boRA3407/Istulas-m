@@ -1,0 +1,756 @@
+openapi: 3.1.0
+info:
+  # Do not change the title, if the title changes, the import paths will be broken
+  title: Api
+  version: 0.1.0
+  description: |
+    İETT (İstanbul otobüs ve metrobüs) durak, hat ve planlanan sefer saatleri API'si.
+    Veri kaynağı İBB Açık Veri Portalı'ndaki İETT GTFS dosyalarıdır. Canlı araç konumu içermez.
+    Saatler Europe/Istanbul (UTC+03:00) saatindedir.
+servers:
+  - url: /api
+    description: Base API path
+tags:
+  - name: health
+    description: Health operations
+  - name: dataset
+    description: Veri seti bilgisi
+  - name: stops
+    description: Duraklar ve durak bazlı sefer saatleri
+  - name: lines
+    description: Hatlar ve hat bazlı sefer çizelgesi
+paths:
+  /healthz:
+    get:
+      operationId: healthCheck
+      tags: [health]
+      summary: Health check
+      description: Returns server health status
+      responses:
+        "200":
+          description: Healthy
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthStatus"
+  /meta:
+    get:
+      operationId: getDatasetInfo
+      tags: [dataset]
+      summary: Veri seti bilgisi
+      description: Verinin kaynağı, geçerlilik tarihleri, sayıları ve bilinen sınırlamaları.
+      responses:
+        "200":
+          description: Veri seti bilgisi
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DatasetInfo"
+  /stops:
+    get:
+      operationId: listStops
+      tags: [stops]
+      summary: Durak ara veya listele
+      description: |
+        Durak adı ya da durak koduna göre arar. Türkçe karakterler ve büyük/küçük harf fark etmez
+        ("kadikoy" ile "KADIKÖY" aynı sonucu verir). `lat` ve `lon` verilirse sonuçlar
+        konuma yakınlığa göre sıralanır ve her durakta `distanceMeters` döner.
+        Tüm durakları çekmek için `limit` ve `offset` ile sayfalayın.
+      parameters:
+        - name: q
+          in: query
+          required: false
+          description: Durak adı veya durak kodu (başlangıç eşleşmesi öncelikli)
+          schema:
+            type: string
+        - name: lat
+          in: query
+          required: false
+          description: Enlem. `lon` ile birlikte verilmelidir.
+          schema:
+            type: number
+            minimum: -90
+            maximum: 90
+        - name: lon
+          in: query
+          required: false
+          description: Boylam. `lat` ile birlikte verilmelidir.
+          schema:
+            type: number
+            minimum: -180
+            maximum: 180
+        - name: radius
+          in: query
+          required: false
+          description: Yarıçap (metre). Yalnızca `lat` ve `lon` ile birlikte anlamlıdır.
+          schema:
+            type: number
+            minimum: 1
+            maximum: 50000
+        - name: limit
+          in: query
+          required: false
+          description: Sayfa başına durak sayısı
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 5000
+            default: 50
+        - name: offset
+          in: query
+          required: false
+          description: Atlanacak kayıt sayısı
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+      responses:
+        "200":
+          description: Durak listesi
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StopList"
+        "400":
+          description: Geçersiz istek
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /stops/{code}:
+    get:
+      operationId: getStop
+      tags: [stops]
+      summary: Durak detayı
+      description: Durağın bilgileri ve bu duraktan geçen hatlar.
+      parameters:
+        - $ref: "#/components/parameters/StopCode"
+      responses:
+        "200":
+          description: Durak detayı
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StopDetail"
+        "404":
+          description: Durak bulunamadı
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /stops/{code}/departures:
+    get:
+      operationId: getStopDepartures
+      tags: [stops]
+      summary: Duraktan sıradaki planlanan kalkışlar
+      description: |
+        Verilen andan (varsayılan: şimdi) itibaren duraktan geçecek planlanan seferleri
+        zamana göre sıralı verir. Hattın son durağı olan durak, o hat için yolcu almadığından listelenmez.
+        Hattın başlangıç durağındaki saatler çizelgeden birebir gelir; ara duraklardaki saatler
+        mesafeye göre hesaplanır ve `estimated: true` ile işaretlenir.
+      parameters:
+        - $ref: "#/components/parameters/StopCode"
+        - name: at
+          in: query
+          required: false
+          description: |
+            Sorgulanan an (ISO 8601, ör. `2026-11-22T14:30:00+03:00`). Saat dilimi yazılmazsa
+            İstanbul saati kabul edilir. Varsayılan: şimdi.
+          schema:
+            type: string
+        - name: limit
+          in: query
+          required: false
+          description: Döndürülecek kalkış sayısı
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 10
+        - $ref: "#/components/parameters/LineFilter"
+      responses:
+        "200":
+          description: Sıradaki kalkışlar
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StopDepartures"
+        "400":
+          description: Geçersiz istek
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Durak bulunamadı
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /stops/{code}/schedule:
+    get:
+      operationId: getStopSchedule
+      tags: [stops]
+      summary: Durağın tüm gün sefer saatleri
+      description: |
+        Bir günde duraktan geçen tüm planlanan seferler. Gün, `day` (hafta içi / cumartesi / pazar)
+        ya da `date` (belirli bir tarih) ile seçilir; ikisi birlikte verilemez, ikisi de yoksa bugün kullanılır.
+        Gece yarısından sonraki seferler önceki servis gününün sonunda sıralanır ve `afterMidnight: true` döner.
+      parameters:
+        - $ref: "#/components/parameters/StopCode"
+        - $ref: "#/components/parameters/DayType"
+        - $ref: "#/components/parameters/ServiceDate"
+        - $ref: "#/components/parameters/LineFilter"
+      responses:
+        "200":
+          description: Günlük sefer saatleri
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StopSchedule"
+        "400":
+          description: Geçersiz istek
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Durak bulunamadı
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /lines:
+    get:
+      operationId: listLines
+      tags: [lines]
+      summary: Hat ara veya listele
+      description: Hat koduna veya hat adına göre arar (ör. `34`, `25G`, `kadikoy`).
+      parameters:
+        - name: q
+          in: query
+          required: false
+          description: Hat kodu veya hat adı
+          schema:
+            type: string
+        - name: limit
+          in: query
+          required: false
+          description: Sayfa başına hat sayısı
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 2000
+            default: 100
+        - name: offset
+          in: query
+          required: false
+          description: Atlanacak kayıt sayısı
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+      responses:
+        "200":
+          description: Hat listesi
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LineList"
+  /lines/{code}:
+    get:
+      operationId: getLine
+      tags: [lines]
+      summary: Hat detayı
+      description: Hattın tüm güzergâh varyantları ve her varyantın durak sırası.
+      parameters:
+        - $ref: "#/components/parameters/LineCode"
+      responses:
+        "200":
+          description: Hat detayı
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LineDetail"
+        "404":
+          description: Hat bulunamadı
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /lines/{code}/timetable:
+    get:
+      operationId: getLineTimetable
+      tags: [lines]
+      summary: Hattın sefer çizelgesi
+      description: |
+        Hattın her güzergâh varyantı için başlangıç durağından kalkış saatleri.
+        Bu saatler çizelgeden birebir gelir (tahmin içermez). Gün seçimi
+        `day` / `date` ile yapılır; ikisi de yoksa bugün kullanılır.
+      parameters:
+        - $ref: "#/components/parameters/LineCode"
+        - $ref: "#/components/parameters/DayType"
+        - $ref: "#/components/parameters/ServiceDate"
+      responses:
+        "200":
+          description: Hat çizelgesi
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LineTimetable"
+        "400":
+          description: Geçersiz istek
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Hat bulunamadı
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+components:
+  parameters:
+    StopCode:
+      name: code
+      in: path
+      required: true
+      description: İETT durak kodu (ör. `113252`)
+      schema:
+        type: string
+    LineCode:
+      name: code
+      in: path
+      required: true
+      description: Hat kodu (ör. `34`, `25G`). Büyük/küçük harf fark etmez.
+      schema:
+        type: string
+    LineFilter:
+      name: line
+      in: query
+      required: false
+      description: Yalnızca bu hattın seferlerini getir (ör. `29C`)
+      schema:
+        type: string
+    DayType:
+      name: day
+      in: query
+      required: false
+      description: Gün tipi. `date` ile birlikte verilemez.
+      schema:
+        type: string
+        enum: [weekday, saturday, sunday]
+    ServiceDate:
+      name: date
+      in: query
+      required: false
+      description: Tarih (`YYYY-MM-DD`). `day` ile birlikte verilemez.
+      schema:
+        type: string
+        pattern: "^\\d{4}-\\d{2}-\\d{2}$"
+  schemas:
+    HealthStatus:
+      type: object
+      properties:
+        status:
+          type: string
+      required:
+        - status
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: string
+      required:
+        - error
+    DatasetInfo:
+      type: object
+      properties:
+        sourceName:
+          type: string
+        sourceUrl:
+          type: string
+        snapshotDate:
+          type: string
+          description: Verinin indirildiği tarih (YYYY-MM-DD)
+        validFrom:
+          type: string
+          description: Çizelgenin geçerlilik başlangıcı (YYYY-MM-DD)
+        validTo:
+          type: string
+          description: Çizelgenin geçerlilik sonu (YYYY-MM-DD)
+        timezone:
+          type: string
+        serverTime:
+          type: string
+        stopCount:
+          type: integer
+        lineCount:
+          type: integer
+        tripCount:
+          type: integer
+        notes:
+          type: array
+          items:
+            type: string
+      required:
+        - sourceName
+        - sourceUrl
+        - snapshotDate
+        - validFrom
+        - validTo
+        - timezone
+        - serverTime
+        - stopCount
+        - lineCount
+        - tripCount
+        - notes
+    Stop:
+      type: object
+      properties:
+        code:
+          type: string
+          description: İETT durak kodu
+        name:
+          type: string
+        direction:
+          type: ["string", "null"]
+          description: Durağın baktığı yön (ör. `KARTAL`)
+        latitude:
+          type: number
+        longitude:
+          type: number
+        distanceMeters:
+          type: ["integer", "null"]
+          description: Konum araması yapıldıysa verilen noktaya uzaklık
+      required:
+        - code
+        - name
+        - direction
+        - latitude
+        - longitude
+        - distanceMeters
+    StopList:
+      type: object
+      properties:
+        total:
+          type: integer
+        limit:
+          type: integer
+        offset:
+          type: integer
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Stop"
+      required:
+        - total
+        - limit
+        - offset
+        - items
+    LineAtStop:
+      type: object
+      properties:
+        lineCode:
+          type: string
+        routeName:
+          type: string
+        headsign:
+          type: ["string", "null"]
+        direction:
+          type: ["integer", "null"]
+          description: GTFS yön bilgisi (0 veya 1), yoksa null
+      required:
+        - lineCode
+        - routeName
+        - headsign
+        - direction
+    StopDetail:
+      type: object
+      properties:
+        code:
+          type: string
+        name:
+          type: string
+        direction:
+          type: ["string", "null"]
+        latitude:
+          type: number
+        longitude:
+          type: number
+        lines:
+          type: array
+          items:
+            $ref: "#/components/schemas/LineAtStop"
+      required:
+        - code
+        - name
+        - direction
+        - latitude
+        - longitude
+        - lines
+    Departure:
+      type: object
+      properties:
+        lineCode:
+          type: string
+        routeName:
+          type: string
+        headsign:
+          type: ["string", "null"]
+        direction:
+          type: ["integer", "null"]
+        time:
+          type: string
+          description: Kalkış saati (HH:MM, İstanbul saati)
+        dateTime:
+          type: string
+          description: Kalkışın tam zamanı (ISO 8601, +03:00)
+        minutesUntil:
+          type: integer
+          description: Sorgulanan andan kalkışa kalan dakika
+        estimated:
+          type: boolean
+          description: true ise saat hat çizelgesinden mesafeye göre hesaplanmıştır
+        tripId:
+          type: string
+      required:
+        - lineCode
+        - routeName
+        - headsign
+        - direction
+        - time
+        - dateTime
+        - minutesUntil
+        - estimated
+        - tripId
+    StopDepartures:
+      type: object
+      properties:
+        stop:
+          $ref: "#/components/schemas/Stop"
+        requestedAt:
+          type: string
+        notice:
+          type: ["string", "null"]
+        departures:
+          type: array
+          items:
+            $ref: "#/components/schemas/Departure"
+      required:
+        - stop
+        - requestedAt
+        - notice
+        - departures
+    ScheduledDeparture:
+      type: object
+      properties:
+        lineCode:
+          type: string
+        routeName:
+          type: string
+        headsign:
+          type: ["string", "null"]
+        direction:
+          type: ["integer", "null"]
+        time:
+          type: string
+          description: Kalkış saati (HH:MM)
+        afterMidnight:
+          type: boolean
+          description: true ise sefer gece yarısından sonra (ertesi takvim günü) kalkar ama bu servis gününe aittir
+        estimated:
+          type: boolean
+        tripId:
+          type: string
+      required:
+        - lineCode
+        - routeName
+        - headsign
+        - direction
+        - time
+        - afterMidnight
+        - estimated
+        - tripId
+    StopSchedule:
+      type: object
+      properties:
+        stop:
+          $ref: "#/components/schemas/Stop"
+        dayType:
+          type: ["string", "null"]
+          enum: [weekday, saturday, sunday, null]
+        serviceDate:
+          type: ["string", "null"]
+          description: Tarih seçildiyse YYYY-MM-DD, `day` ile seçildiyse null
+        notice:
+          type: ["string", "null"]
+        total:
+          type: integer
+        departures:
+          type: array
+          items:
+            $ref: "#/components/schemas/ScheduledDeparture"
+      required:
+        - stop
+        - dayType
+        - serviceDate
+        - notice
+        - total
+        - departures
+    LineSummary:
+      type: object
+      properties:
+        code:
+          type: string
+        variantCount:
+          type: integer
+        headsigns:
+          type: array
+          items:
+            type: string
+      required:
+        - code
+        - variantCount
+        - headsigns
+    LineList:
+      type: object
+      properties:
+        total:
+          type: integer
+        limit:
+          type: integer
+        offset:
+          type: integer
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/LineSummary"
+      required:
+        - total
+        - limit
+        - offset
+        - items
+    LineStop:
+      type: object
+      properties:
+        sequence:
+          type: integer
+        code:
+          type: ["string", "null"]
+        name:
+          type: string
+        direction:
+          type: ["string", "null"]
+        latitude:
+          type: number
+        longitude:
+          type: number
+      required:
+        - sequence
+        - code
+        - name
+        - direction
+        - latitude
+        - longitude
+    LineVariant:
+      type: object
+      properties:
+        variantId:
+          type: string
+        routeName:
+          type: string
+        headsign:
+          type: ["string", "null"]
+        direction:
+          type: ["integer", "null"]
+        stops:
+          type: array
+          items:
+            $ref: "#/components/schemas/LineStop"
+      required:
+        - variantId
+        - routeName
+        - headsign
+        - direction
+        - stops
+    LineDetail:
+      type: object
+      properties:
+        code:
+          type: string
+        variants:
+          type: array
+          items:
+            $ref: "#/components/schemas/LineVariant"
+      required:
+        - code
+        - variants
+    TimetableEntry:
+      type: object
+      properties:
+        time:
+          type: string
+          description: Başlangıç durağından kalkış saati (HH:MM)
+        afterMidnight:
+          type: boolean
+        durationMinutes:
+          type: integer
+          description: Son durağa planlanan varış süresi (dakika)
+        tripId:
+          type: string
+      required:
+        - time
+        - afterMidnight
+        - durationMinutes
+        - tripId
+    TimetableVariant:
+      type: object
+      properties:
+        variantId:
+          type: string
+        routeName:
+          type: string
+        headsign:
+          type: ["string", "null"]
+        direction:
+          type: ["integer", "null"]
+        originStop:
+          type: string
+        destinationStop:
+          type: string
+        departures:
+          type: array
+          items:
+            $ref: "#/components/schemas/TimetableEntry"
+      required:
+        - variantId
+        - routeName
+        - headsign
+        - direction
+        - originStop
+        - destinationStop
+        - departures
+    LineTimetable:
+      type: object
+      properties:
+        code:
+          type: string
+        dayType:
+          type: ["string", "null"]
+          enum: [weekday, saturday, sunday, null]
+        serviceDate:
+          type: ["string", "null"]
+        notice:
+          type: ["string", "null"]
+        variants:
+          type: array
+          items:
+            $ref: "#/components/schemas/TimetableVariant"
+      required:
+        - code
+        - dayType
+        - serviceDate
+        - notice
+        - variants
