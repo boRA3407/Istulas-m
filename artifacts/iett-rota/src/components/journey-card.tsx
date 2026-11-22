@@ -146,7 +146,7 @@ export function JourneyCard({
                       {leg.startTime}–{leg.endTime} · {leg.stopCount} durak · {leg.durationMinutes} dk
                       {leg.estimated && <span title="Tahmini saat"> · ~ tahmini</span>}
                     </div>
-                    <div className="text-muted-foreground">İn: <span className="font-medium text-foreground">{leg.to.name}</span></div>
+                    <div className="text-muted-foreground">İn: <span className="font-medium text-foreground border-t-[#310c0c] border-r-[#310c0c] border-b-[#310c0c] border-l-[#310c0c]">{leg.to.name}</span></div>
                   </div>
                 </div>
               );
