@@ -123,7 +123,7 @@ export default function Planner() {
       <State
         icon={<MapPinned className="h-5 w-5" />}
         title={!from && !to ? 'Nereden nereye?' : !from ? 'Başlangıç yerini seçin' : 'Varış yerini seçin'}
-        body="Semt, adres, mekân veya durak adı yazın. Uygun duraklarla en erken varış rotası hesaplanır."
+        body="Semt, adres, mekân veya durak adı yazın. Az aktarmalı ve yol süresi kısa rotalar hesaplanır."
       />
     );
   } else if (same) {
@@ -166,7 +166,7 @@ export default function Planner() {
       <div className="space-y-2">
         <div className="flex items-center justify-between px-1 pb-1">
           <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground" data-testid="text-option-count">
-            {journeys.length} rota · en erken varış önce
+            {journeys.length} rota · az aktarma öncelikli
           </div>
           {plan.isFetching && <RotateCw className="h-3 w-3 animate-spin text-muted-foreground" />}
         </div>

@@ -17,8 +17,16 @@ const ACCESS_RADIUS = 600;
 const ACCESS_RADIUS_FAR = 1200;
 /** Aktarmada araçtan inip yürünebilecek mesafe. */
 const TRANSFER_RADIUS = 250;
+/** Bilinen istasyon bağlantıları, genel 250 m sınırının dışındaysa da kullanılır. */
+const EXPLICIT_INTERCHANGE_LINKS = [
+  // M4 ÜNALAN ile Metrobüsün iki yönündeki UZUNÇAYIR peronları.
+  ["MET-4", "900031"],
+  ["MET-4", "900032"],
+] as const;
 /** Araçtan inip başka araca binmek için en az süre. */
 const MIN_TRANSFER_MS = 120_000;
+/** Sıralamada her aktarmaya verilen tercih maliyeti; gerçek varış saatini değiştirmez. */
+const TRANSFER_PREFERENCE_MS = 8 * 60_000;
 /** Bu süreden sonra varışlar yok sayılır. */
 const HORIZON_MS = 8 * 3600_000;
 /** Başlangıçla varış bu mesafeden yakınsa yürüyerek gitme seçeneği de verilir (kuş uçuşu, metre). */
@@ -74,9 +82,22 @@ function stopsNear(latitude: number, longitude: number, radius: number): Array<{
 function footpaths(stop: Stop): Array<{ to: Stop; meters: number }> {
   let list = footpathCache.get(stop.index);
   if (!list) {
-    list = stopsNear(stop.latitude, stop.longitude, TRANSFER_RADIUS)
+    const ds = loadDataset();
+    const neighbors = new Map(
+      stopsNear(stop.latitude, stop.longitude, TRANSFER_RADIUS)
       .filter((n) => n.stop.index !== stop.index)
-      .map((n) => ({ to: n.stop, meters: n.meters }));
+      .map((n) => [n.stop.index, { to: n.stop, meters: n.meters }] as const),
+    );
+    for (const [fromCode, toCode] of EXPLICIT_INTERCHANGE_LINKS) {
+      const neighborCode = stop.code === fromCode ? toCode : stop.code === toCode ? fromCode : null;
+      if (!neighborCode) continue;
+      const neighbor = ds.stopsByCode.get(neighborCode);
+      if (!neighbor || neighbor.index === stop.index || !ds.occurrences.has(neighbor.index)) continue;
+      const meters = haversineMeters(stop.latitude, stop.longitude, neighbor.latitude, neighbor.longitude);
+      const current = neighbors.get(neighbor.index);
+      if (!current || meters < current.meters) neighbors.set(neighbor.index, { to: neighbor, meters });
+    }
+    list = [...neighbors.values()];
     footpathCache.set(stop.index, list);
   }
   return list;
@@ -192,6 +213,12 @@ export interface Journey {
   legs: JourneyLeg[];
 }
 
+function compareJourneyPreference(a: Journey, b: Journey): number {
+  const aCost = a.arrivalMs + a.transfers * TRANSFER_PREFERENCE_MS;
+  const bCost = b.arrivalMs + b.transfers * TRANSFER_PREFERENCE_MS;
+  return aCost - bCost || a.transfers - b.transfers || a.arrivalMs - b.arrivalMs;
+}
+
 const roundMinute = (ms: number) => Math.round(ms / 60_000) * 60_000;
 
 const stopPoint = (stop: Stop): JourneyPoint => ({
@@ -293,7 +320,7 @@ export function planJourney(from: JourneyPlace, to: JourneyPlace, atMs: number, 
     enqueueRouteExclusions(alternative.journeys, excluded, queue, queuedKeys);
   }
 
-  journeys.sort((a, b) => a.arrivalMs - b.arrivalMs || a.transfers - b.transfers);
+  journeys.sort(compareJourneyPreference);
   return { journeys: journeys.slice(0, MAX_JOURNEY_ALTERNATIVES), notice: first.notice };
 }
 
@@ -518,7 +545,7 @@ function planJourneyCore(
   if (walkOnly && (journeys.length === 0 || walkOnly.arrivalMs <= Math.min(...journeys.map((j) => j.arrivalMs)))) {
     journeys.push(walkOnly);
   }
-  journeys.sort((a, b) => a.arrivalMs - b.arrivalMs || a.transfers - b.transfers);
+  journeys.sort(compareJourneyPreference);
 
   if (journeys.length === 0) {
     return {

@@ -176,7 +176,7 @@ function PlannerScreen({
       <StatusState
         icon="search-outline"
         title="Varış yerini seçin"
-        body="Uygun duraklarla en erken varış rotası hesaplanır."
+        body="Az aktarmalı ve yol süresi kısa rotalar hesaplanır."
       />
     );
   } else {
@@ -293,7 +293,7 @@ function PlannerScreen({
                 <Text style={[styles.resultsTitle, { color: colors.foreground }]}>
                   {journeys.length ? `${journeys.length} rota alternatifi` : 'Rota seçenekleri'}
                 </Text>
-                <Text style={[styles.resultsSubtitle, { color: colors.mutedForeground }]}>En erken varış önce · en fazla 3 seçenek</Text>
+                <Text style={[styles.resultsSubtitle, { color: colors.mutedForeground }]}>Az aktarma öncelikli · en fazla 3 seçenek</Text>
               </View>
               {plan.isFetching && <ActivityIndicator size="small" color={colors.accent} />}
             </View>
