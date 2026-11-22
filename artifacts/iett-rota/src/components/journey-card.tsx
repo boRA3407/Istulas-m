@@ -10,6 +10,10 @@ function arrivalLabel(minutes: number) {
   return `${Math.floor(minutes / 60)} sa ${minutes % 60} dk sonra yola çık`;
 }
 
+function vehicleCountdown(minutes: number) {
+  return minutes <= 0 ? 'şimdi' : `${minutes} dk sonra`;
+}
+
 function distanceLabel(meters: number | null) {
   if (meters == null) return '';
   return meters < 1000 ? `${Math.round(meters)} m` : `${(meters / 1000).toFixed(1)} km`;
@@ -28,6 +32,7 @@ export function JourneyCard({
 }) {
   const id = `journey-${index}`;
   const transitCount = journey.legs.filter((leg) => leg.type === 'transit').length;
+  const firstVehicle = journey.legs.find((leg) => leg.type === 'transit');
 
   return (
     <motion.button
@@ -55,6 +60,18 @@ export function JourneyCard({
           <div className="text-[10px] text-muted-foreground">toplam</div>
         </div>
       </div>
+      {firstVehicle && (
+        <div
+          className="mt-2 flex items-center justify-between gap-2 rounded-lg bg-red-50 px-2.5 py-1.5 text-red-700 dark:bg-red-950/30 dark:text-red-300"
+          data-testid={`text-next-vehicle-${index}`}
+        >
+          <span className="min-w-0 truncate text-xs font-semibold">
+            {firstVehicle.lineCode} · {MODE_INFO[firstVehicle.mode ?? 'bus'].label}
+          </span>
+          <span className="shrink-0 font-mono text-base font-extrabold tabular-nums">{firstVehicle.startTime}</span>
+          <span className="shrink-0 text-sm font-bold">{vehicleCountdown(firstVehicle.minutesUntilStart)}</span>
+        </div>
+      )}
       <div className="mt-1 flex items-center gap-x-3 gap-y-1 pl-1 text-[11px] text-muted-foreground">
         <span data-testid={`text-transfers-${index}`}>{journey.transfers === 0 ? 'Aktarmasız' : `${journey.transfers} aktarma`}</span>
         <span>{transitCount} araç</span>
@@ -108,12 +125,15 @@ export function JourneyCard({
                     <Icon className="h-3 w-3" />
                   </span>
                   <div className="min-w-0 flex-1">
-                    {isTransfer && (
-                      <div className="mb-1 font-semibold text-foreground">
-                        Aktarma: {leg.waitMinutes} dk bekle
-                        {leg.waitMinutes > 0 && <span className="font-normal text-muted-foreground"> · {leg.waitMinutes} dk sonra gelir</span>}
-                      </div>
-                    )}
+                    <div className="mb-0.5 flex flex-wrap items-baseline gap-x-2 text-red-700 dark:text-red-400">
+                      <span className="text-[10px] font-bold uppercase tracking-wide">{isTransfer ? 'Aktarma aracı' : 'Gelecek araç'}</span>
+                      <span className="font-mono text-base font-extrabold tabular-nums">{leg.startTime}</span>
+                      <span className="text-sm font-bold">
+                        {isTransfer
+                          ? leg.waitMinutes > 0 ? `${leg.waitMinutes} dk sonra gelir` : 'yürüyüşten sonra hemen'
+                          : vehicleCountdown(leg.minutesUntilStart)}
+                      </span>
+                    </div>
                     <div className="font-semibold">
                       Bin: {leg.from.name}
                       {leg.from.direction && <span className="font-normal text-muted-foreground"> · {leg.from.direction} yönü</span>}
