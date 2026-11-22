@@ -565,7 +565,12 @@ export const PlanJourneyResponse = zod.object({
   "mode": zod.union([zod.enum(['bus', 'metrobus', 'metro', 'tram', 'funicular', 'cablecar', 'ferry']).describe('Ulaşım türü (otobüs, metrobüs, metro, tramvay, füniküler, teleferik, vapur)'),zod.null()]).describe('Durağın ulaşım türü; başlangıç/varış noktalarında null'),
   "latitude": zod.number(),
   "longitude": zod.number()
-})).describe('Haritaya çizmek için adımın geçtiği noktalar (araçta tüm duraklar, yürüyüşte iki uç)')
+})).describe('Haritaya çizmek için adımın geçtiği noktalar (araçta tüm duraklar, yürüyüşte iki uç)'),
+  "roadGeometry": zod.array(zod.object({
+  "latitude": zod.number(),
+  "longitude": zod.number()
+})).nullable().describe('Otobüs/metrobüs durak sırasına göre yol ağından üretilen yaklaşık çizgi'),
+  "geometryStatus": zod.enum(['routed', 'stops', 'not_applicable']).describe('Yol geometrisinin kaynağı; stops, yönlendirme bulunamadığında durakları birleştiren yedektir')
 }).describe('Yürüyüş (`walk`) ya da tek bir araçla yolculuk (`transit`)'))
 })).max(planJourneyResponseJourneysMax)
 })

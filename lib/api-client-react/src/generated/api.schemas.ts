@@ -373,12 +373,29 @@ export interface JourneyPoint {
   longitude: number;
 }
 
+export interface JourneyCoordinate {
+  latitude: number;
+  longitude: number;
+}
+
 export type JourneyLegType = typeof JourneyLegType[keyof typeof JourneyLegType];
 
 
 export const JourneyLegType = {
   walk: 'walk',
   transit: 'transit',
+} as const;
+
+/**
+ * Yol geometrisinin kaynağı; stops, yönlendirme bulunamadığında durakları birleştiren yedektir
+ */
+export type JourneyLegGeometryStatus = typeof JourneyLegGeometryStatus[keyof typeof JourneyLegGeometryStatus];
+
+
+export const JourneyLegGeometryStatus = {
+  routed: 'routed',
+  stops: 'stops',
+  not_applicable: 'not_applicable',
 } as const;
 
 /**
@@ -423,6 +440,13 @@ export interface JourneyLeg {
   stopCount: number | null;
   /** Haritaya çizmek için adımın geçtiği noktalar (araçta tüm duraklar, yürüyüşte iki uç) */
   path: JourneyPoint[];
+  /**
+     * Otobüs/metrobüs durak sırasına göre yol ağından üretilen yaklaşık çizgi
+     * @nullable
+     */
+  roadGeometry: JourneyCoordinate[] | null;
+  /** Yol geometrisinin kaynağı; stops, yönlendirme bulunamadığında durakları birleştiren yedektir */
+  geometryStatus: JourneyLegGeometryStatus;
 }
 
 export interface Journey {

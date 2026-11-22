@@ -186,6 +186,13 @@ export interface JourneyPoint {
   longitude: number;
 }
 
+export interface JourneyCoordinate {
+  latitude: number;
+  longitude: number;
+}
+
+export type GeometryStatus = "routed" | "stops" | "not_applicable";
+
 export interface JourneyLeg {
   type: "walk" | "transit";
   /** İç kullanım: aynı route için farklı seferleri yinelenen alternatif saymamak ve kaçınmak için. */
@@ -203,6 +210,8 @@ export interface JourneyLeg {
   routeName: string | null;
   stopCount: number | null;
   path: JourneyPoint[];
+  roadGeometry: JourneyCoordinate[] | null;
+  geometryStatus: GeometryStatus;
 }
 
 export interface Journey {
@@ -382,6 +391,8 @@ function planJourneyCore(
           routeName: null,
           stopCount: null,
           path: [placePoint(from), placePoint(to)],
+          roadGeometry: null,
+          geometryStatus: "not_applicable",
         },
       ],
     };
@@ -667,6 +678,8 @@ function buildJourney(
         routeName: null,
         stopCount: null,
         path: [leg.from, leg.to],
+        roadGeometry: null,
+        geometryStatus: "not_applicable",
       });
       prevEnd = endMs;
       continue;
@@ -689,6 +702,8 @@ function buildJourney(
       routeName: route.name,
       stopCount: alightPos - boardPos,
       path: route.stops.slice(boardPos, alightPos + 1).map(stopPoint),
+      roadGeometry: null,
+      geometryStatus: route.mode === "bus" || route.mode === "metrobus" ? "stops" : "not_applicable",
     });
     prevEnd = times.endMs;
   }
@@ -742,6 +757,8 @@ export function toJourneyResponse(from: JourneyPlace, to: JourneyPlace, atMs: nu
         routeName: l.routeName,
         stopCount: l.stopCount,
         path: l.path,
+        roadGeometry: l.roadGeometry,
+        geometryStatus: l.geometryStatus,
       })),
     })),
   };

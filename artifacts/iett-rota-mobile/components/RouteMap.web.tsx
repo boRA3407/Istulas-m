@@ -21,7 +21,7 @@ export function RouteMap({
   const points = [
     ...(from ? [{ latitude: from.latitude, longitude: from.longitude }] : []),
     ...(to ? [{ latitude: to.latitude, longitude: to.longitude }] : []),
-    ...(selected?.legs.flatMap((leg) => leg.path) ?? []),
+    ...(selected?.legs.flatMap((leg) => leg.roadGeometry?.length ? leg.roadGeometry : leg.path) ?? []),
   ];
   const padding = mapOnly ? 0.009 : 0.035;
   const bounds = points.length

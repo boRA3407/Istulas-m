@@ -9,6 +9,8 @@
  *
  * OpenAPI spec version: 0.1.0
  */
+import type { JourneyCoordinate } from './journeyCoordinate';
+import type { JourneyLegGeometryStatus } from './journeyLegGeometryStatus';
 import type { JourneyLegType } from './journeyLegType';
 import type { JourneyPoint } from './journeyPoint';
 import type { Mode } from './mode';
@@ -55,4 +57,11 @@ export interface JourneyLeg {
   stopCount: number | null;
   /** Haritaya çizmek için adımın geçtiği noktalar (araçta tüm duraklar, yürüyüşte iki uç) */
   path: JourneyPoint[];
+  /**
+     * Otobüs/metrobüs durak sırasına göre yol ağından üretilen yaklaşık çizgi
+     * @nullable
+     */
+  roadGeometry: JourneyCoordinate[] | null;
+  /** Yol geometrisinin kaynağı; stops, yönlendirme bulunamadığında durakları birleştiren yedektir */
+  geometryStatus: JourneyLegGeometryStatus;
 }

@@ -52,10 +52,13 @@ export function RouteMap({
   const { height } = useWindowDimensions();
   const selected = journeys[selectedIndex] ?? null;
   const routePoints = useMemo<LatLng[]>(
-    () => selected?.legs.flatMap((leg) => leg.path.map((point) => ({
-      latitude: point.latitude,
-      longitude: point.longitude,
-    }))) ?? [],
+    () => selected?.legs.flatMap((leg) => {
+      const points = leg.roadGeometry?.length ? leg.roadGeometry : leg.path;
+      return points.map((point) => ({
+        latitude: point.latitude,
+        longitude: point.longitude,
+      }));
+    }) ?? [],
     [selected],
   );
 
@@ -120,7 +123,8 @@ export function RouteMap({
           zIndex={1}
         />
         {selected?.legs.map((leg, index) => {
-          const coordinates = leg.path.map((point) => ({
+          const points = leg.roadGeometry?.length ? leg.roadGeometry : leg.path;
+          const coordinates = points.map((point) => ({
             latitude: point.latitude,
             longitude: point.longitude,
           }));
