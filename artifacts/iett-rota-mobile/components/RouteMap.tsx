@@ -172,6 +172,7 @@ export function RouteMap({
                     coordinate={{ latitude: leg.from.latitude, longitude: leg.from.longitude }}
                     title={`Bin: ${leg.from.name}`}
                     description={`${leg.lineCode} · ${leg.headsign ?? ''}`}
+                    pinColor={color}
                     onPress={onMapPress}
                   />
                   <Marker
@@ -182,6 +183,7 @@ export function RouteMap({
                       : hasFurtherTransit
                         ? 'Buradan sonraki araca geçin'
                         : 'Bu güzergâhtaki iniş durağı'}
+                    pinColor={color}
                     onPress={onMapPress}
                   >
                     {hasFurtherTransit && (
@@ -191,6 +193,19 @@ export function RouteMap({
                       </View>
                     )}
                   </Marker>
+                  {leg.path.slice(1, -1).map((stop, stopIndex) => (
+                    <Marker
+                      key={`stop-${selectedIndex}-${index}-${stopIndex}`}
+                      coordinate={{ latitude: stop.latitude, longitude: stop.longitude }}
+                      title={`Durak ${stopIndex + 2}: ${stop.name}`}
+                      description={[leg.lineCode, stop.direction ?? leg.headsign].filter(Boolean).join(' · ')}
+                      anchor={{ x: 0.5, y: 0.5 }}
+                      onPress={onMapPress}
+                      testID={`map-stop-${selectedIndex}-${index}-${stopIndex}`}
+                    >
+                      <View style={[styles.stopDot, { backgroundColor: color, borderColor: colors.card, shadowColor: colors.foreground }]} />
+                    </Marker>
+                  ))}
                 </>
               )}
             </Fragment>
@@ -236,6 +251,16 @@ const styles = StyleSheet.create({
     elevation: 5,
   },
   walkBadgeText: { fontSize: 10, fontFamily: 'BricolageGrotesque_700Bold' },
+  stopDot: {
+    width: 11,
+    height: 11,
+    borderWidth: 2,
+    borderRadius: 6,
+    shadowOpacity: 0.2,
+    shadowRadius: 3,
+    shadowOffset: { width: 0, height: 1 },
+    elevation: 4,
+  },
   transferBadge: {
     flexDirection: 'row',
     alignItems: 'center',
