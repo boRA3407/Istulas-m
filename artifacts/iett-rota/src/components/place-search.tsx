@@ -43,7 +43,7 @@ export function PlaceSearch({
     return () => document.removeEventListener('mousedown', handleOutside);
   }, []);
 
-  const params = { q: query, limit: 10 };
+  const params = { q: query, limit: 20 };
   const includePlaces = placeSearchQuery === query;
   const searchParams = { ...params, ...(includePlaces ? { includePlaces: true } : {}) };
   const enabled = open && query.length >= 2;

@@ -200,9 +200,10 @@ export async function searchPlaces(rawQuery: string, limit: number, includePlace
     }
   }
 
-  // Harita yerleri önce (adres/semt/park gibi), ardından istasyon ve duraklar.
-  const stationFirst = stops.filter((s) => s.mode !== "bus");
-  const busStops = stops.filter((s) => s.mode === "bus");
-  const items = [...places.slice(0, 5), ...stationFirst.slice(0, 3), ...busStops.slice(0, 3)].slice(0, limit);
+  // Normal durak aramasında eşleşen tüm hat türlerini döndür; harita yeri araması
+  // ayrıca açıldıysa yer sonuçlarına en fazla beş sıra ayır.
+  const placeItems = includePlaces ? places.slice(0, Math.min(5, limit)) : [];
+  const stopLimit = Math.max(0, limit - placeItems.length);
+  const items = [...placeItems, ...stops.slice(0, stopLimit)];
   return { items, warning };
 }

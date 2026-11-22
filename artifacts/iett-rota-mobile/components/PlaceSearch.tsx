@@ -43,7 +43,7 @@ export function PlaceSearch({
   const query = text.trim();
   const params = {
     q: query,
-    limit: 10,
+    limit: 20,
     ...(includePlaces ? { includePlaces: true } : {}),
   };
   const { data, isFetching, isError } = useSearchPlaces(params, {
