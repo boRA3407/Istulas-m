@@ -230,7 +230,12 @@ export default function Planner() {
           </div>
         </header>
         <div className="mt-3 flex-1 overflow-y-auto px-4 pb-3">{body}</div>
-        <footer className="border-t border-border px-5 py-2.5"><DataInfo /></footer>
+        <footer className="border-t border-border px-5 py-2.5">
+          <DataInfo />
+          <div className="mt-1 text-[10px] text-muted-foreground">
+            Konum izni yalnızca düğmeye basınca istenir; koordinatlar rota hesabı için kullanılır, arka planda takip edilmez.
+          </div>
+        </footer>
       </aside>
     </div>
   );

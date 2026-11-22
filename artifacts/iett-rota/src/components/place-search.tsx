@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { getSearchPlacesQueryKey, useSearchPlaces, type Place } from '@workspace/api-client-react';
-import { Loader2, MapPin, Search, X } from 'lucide-react';
+import { Locate, Loader2, MapPin, Search, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { MODE_INFO } from '@/lib/mode';
 
@@ -19,6 +19,8 @@ export function PlaceSearch({
   const [open, setOpen] = useState(false);
   const [highlighted, setHighlighted] = useState(0);
   const [placeSearchQuery, setPlaceSearchQuery] = useState<string | null>(null);
+  const [findingLocation, setFindingLocation] = useState(false);
+  const [locationError, setLocationError] = useState<string | null>(null);
   const wrap = useRef<HTMLDivElement>(null);
   const preserveInputOnClear = useRef(false);
   const id = kind === 'a' ? 'from' : 'to';
@@ -54,9 +56,52 @@ export function PlaceSearch({
   const items = data?.items ?? [];
 
   const choose = (place: Place) => {
+    setLocationError(null);
     onChange(place);
     setText(place.name);
     setOpen(false);
+  };
+
+  const useCurrentLocation = () => {
+    setLocationError(null);
+    if (!navigator.geolocation) {
+      setLocationError('Bu tarayıcı konum almayı desteklemiyor.');
+      return;
+    }
+
+    setFindingLocation(true);
+    navigator.geolocation.getCurrentPosition(
+      ({ coords }) => {
+        const latitude = coords.latitude;
+        const longitude = coords.longitude;
+        const accuracy = Math.max(1, Math.round(coords.accuracy));
+        const place: Place = {
+          id: `location:${latitude.toFixed(6)},${longitude.toFixed(6)}`,
+          name: 'Mevcut konum',
+          subtitle: `Konum doğruluğu yaklaşık ±${accuracy} m`,
+          kind: 'place',
+          mode: null,
+          latitude,
+          longitude,
+        };
+        setFindingLocation(false);
+        setPlaceSearchQuery(null);
+        onChange(place);
+        setText(place.name);
+        setOpen(false);
+      },
+      (error) => {
+        const message =
+          error.code === error.PERMISSION_DENIED
+            ? 'Konum izni verilmedi. Tarayıcı ayarlarından izin verip tekrar deneyin.'
+            : error.code === error.TIMEOUT
+              ? 'Konum alınırken zaman aşımına uğradı. Tekrar deneyin.'
+              : 'Konum alınamadı. Cihazınızın konum ayarlarını kontrol edin.';
+        setFindingLocation(false);
+        setLocationError(message);
+      },
+      { enableHighAccuracy: true, timeout: 12_000, maximumAge: 0 },
+    );
   };
 
   return (
@@ -95,6 +140,7 @@ export function PlaceSearch({
             onChange={(event) => {
               setText(event.target.value);
               setPlaceSearchQuery(null);
+              setLocationError(null);
               if (value) {
                 preserveInputOnClear.current = true;
                 onChange(null);
@@ -128,6 +174,20 @@ export function PlaceSearch({
             </div>
           )}
         </div>
+        {findingLocation ? (
+          <Loader2 className="h-4 w-4 animate-spin text-primary" aria-label="Konum alınıyor" />
+        ) : (
+          <button
+            type="button"
+            data-testid={`button-location-${id}`}
+            aria-label={`${label} olarak mevcut konumumu kullan`}
+            title="Mevcut konumumu kullan"
+            onClick={useCurrentLocation}
+            className="rounded-full p-1 text-muted-foreground transition hover:bg-secondary hover:text-primary"
+          >
+            <Locate className="h-4 w-4" />
+          </button>
+        )}
         {isFetching && <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" aria-label="Aranıyor" />}
         {(text || value) && (
           <button
@@ -137,6 +197,7 @@ export function PlaceSearch({
             onClick={() => {
               setText('');
               onChange(null);
+              setLocationError(null);
               setOpen(true);
             }}
             className="rounded-full p-1 text-muted-foreground transition hover:bg-muted hover:text-foreground"
@@ -145,6 +206,12 @@ export function PlaceSearch({
           </button>
         )}
       </div>
+
+      {locationError && (
+        <div className="mt-1 px-2 text-xs text-destructive" role="alert" data-testid={`error-location-${id}`}>
+          {locationError}
+        </div>
+      )}
 
       {open && query.length >= 2 && (
         <div
