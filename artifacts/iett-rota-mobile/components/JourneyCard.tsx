@@ -1,9 +1,46 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
-import type { Journey } from '@workspace/api-client-react';
+import type { Journey, Mode } from '@workspace/api-client-react';
 import { useColors } from '@/hooks/useColors';
 import { MODE_INFO } from '@/constants/modes';
+
+const metroMark = require('../assets/images/metro-istanbul-mark.png');
+const metrobusMark = require('../assets/images/metrobus-mark.png');
+
+function TransitModeIcon({
+  mode,
+  size,
+  color,
+}: {
+  mode: Mode;
+  size: number;
+  color: string;
+}) {
+  if (mode === 'metro') {
+    return (
+      <Image
+        source={metroMark}
+        accessible={false}
+        resizeMode="contain"
+        style={{ width: size * 0.8, height: size, borderRadius: 3 }}
+      />
+    );
+  }
+
+  if (mode === 'metrobus') {
+    return (
+      <Image
+        source={metrobusMark}
+        accessible={false}
+        resizeMode="contain"
+        style={{ width: size * 1.2, height: size, borderRadius: 3 }}
+      />
+    );
+  }
+
+  return <Ionicons name={MODE_INFO[mode].icon} size={size} color={color} />;
+}
 
 function countdown(minutes: number, mode?: string | null) {
   if (mode === 'metrobus') return 'Şimdi gelecek';
@@ -29,6 +66,7 @@ export function JourneyCard({
   const colors = useColors();
   const firstVehicle = journey.legs.find((leg) => leg.type === 'transit');
   const vehicleCount = journey.legs.filter((leg) => leg.type === 'transit').length;
+  const firstMode = firstVehicle?.mode ?? 'bus';
 
   return (
     <Pressable
@@ -65,9 +103,13 @@ export function JourneyCard({
       {firstVehicle && (
         <View style={[styles.nextVehicle, { backgroundColor: colors.secondary }]} testID={`text-next-vehicle-${index}`}>
           <View style={styles.nextLine}>
-            <Ionicons name={MODE_INFO[firstVehicle.mode ?? 'bus'].icon} size={17} color={colors.destructive} />
-            <Text style={[styles.nextLineText, { color: colors.destructive }]} numberOfLines={1}>
-              {firstVehicle.lineCode} · {MODE_INFO[firstVehicle.mode ?? 'bus'].label}
+            <TransitModeIcon mode={firstMode} size={17} color={colors.destructive} />
+            <Text
+              style={[styles.nextLineText, { color: colors.destructive }]}
+              numberOfLines={1}
+              accessibilityLabel={firstMode === 'metro' ? `${firstVehicle.lineCode} · Metro İstanbul` : undefined}
+            >
+              {firstMode === 'metro' ? 'Metro İstanbul' : `${firstVehicle.lineCode} · ${MODE_INFO[firstMode].label}`}
             </Text>
           </View>
           <Text style={[styles.nextTime, { color: colors.destructive, fontFamily: 'JetBrainsMono_700Bold' }]}>{firstVehicle.startTime}</Text>
@@ -96,11 +138,17 @@ export function JourneyCard({
               </View>
             );
           }
-          const mode = MODE_INFO[leg.mode ?? 'bus'];
+          const modeKey = leg.mode ?? 'bus';
+          const mode = MODE_INFO[modeKey];
           return (
             <View key={`line-${legIndex}`} style={[styles.tag, { backgroundColor: `${mode.color}18` }]}>
-              <Ionicons name={mode.icon} size={13} color={mode.color} />
-              <Text style={[styles.tagText, { color: mode.color }]}>{leg.lineCode}</Text>
+              <TransitModeIcon mode={modeKey} size={14} color={mode.color} />
+              <Text
+                style={[styles.tagText, { color: mode.color }]}
+                accessibilityLabel={modeKey === 'metro' ? `${leg.lineCode} · ${mode.label}` : undefined}
+              >
+                {modeKey === 'metro' ? mode.label : leg.lineCode}
+              </Text>
             </View>
           );
         })}
@@ -125,12 +173,13 @@ export function JourneyCard({
                 </View>
               );
             }
-            const info = MODE_INFO[leg.mode ?? 'bus'];
+            const modeKey = leg.mode ?? 'bus';
+            const info = MODE_INFO[modeKey];
             const hasPreviousVehicle = journey.legs.slice(0, legIndex).some((previous) => previous.type === 'transit');
             return (
               <View key={`detail-transit-${legIndex}`} style={styles.leg}>
                 <View style={[styles.legIcon, { backgroundColor: info.color }]}>
-                  <Ionicons name={info.icon} size={16} color={colors.primaryForeground} />
+                  <TransitModeIcon mode={modeKey} size={18} color={colors.primaryForeground} />
                 </View>
                 <View style={styles.legCopy}>
                   <View style={styles.vehicleTiming}>
@@ -150,7 +199,12 @@ export function JourneyCard({
                   {leg.from.direction && (
                     <Text style={[styles.detailMeta, { color: colors.mutedForeground }]}>{leg.from.direction} yönü</Text>
                   )}
-                  <Text style={[styles.lineName, { color: info.color }]}>{leg.lineCode} · {info.label}</Text>
+                  <Text
+                    style={[styles.lineName, { color: info.color }]}
+                    accessibilityLabel={modeKey === 'metro' ? `${leg.lineCode} · ${info.label}` : undefined}
+                  >
+                    {modeKey === 'metro' ? 'Metro İstanbul' : `${leg.lineCode} · ${info.label}`}
+                  </Text>
                   {leg.headsign && <Text style={[styles.detailMeta, { color: colors.mutedForeground }]}>Yön {leg.headsign}</Text>}
                   <Text style={[styles.detailMeta, { color: colors.mutedForeground }]}>
                     {leg.startTime}–{leg.endTime} · {leg.stopCount} durak · {leg.durationMinutes} dk{leg.estimated ? ' · yaklaşık' : ''}
