@@ -39,6 +39,12 @@ export interface Route {
   stops: Stop[];
   /** Seferlerdeki saati yayımlanmamış, hesaplanmış durak sıraları (tüm seferler için). */
   estimatedPositions: Set<number> | null;
+  /** İstasyon bazında ilk/son saat; tam sefer çizelgesi olmayan kaynaklar için. */
+  stationTimes: Array<{
+    firstTrain: string;
+    lastTrain: string;
+    lastTrainAfterMidnight: boolean;
+  }> | null;
   /** Güzergâh boyunca birikimli mesafe (metre). */
   cumulative: Float64Array;
   trips: Trip[];
@@ -113,6 +119,11 @@ interface RawDataset {
     mode?: Mode;
     stops: number[];
     estimatedPos?: number[];
+    stationTimes?: Array<{
+      firstTrain: string;
+      lastTrain: string;
+      lastTrainAfterMidnight: boolean;
+    }>;
     trips: { id: string[]; svc: string[]; tp: number[][] };
   }>;
 }
@@ -139,6 +150,7 @@ const SOURCE_FILES: SourceFile[] = [
     buildCommand: "pnpm --filter @workspace/scripts run build-gtfs",
   },
   { file: "metro.json.gz", buildCommand: "pnpm --filter @workspace/scripts run build-metro" },
+  { file: "m11-first-last.json.gz", buildCommand: "pnpm --filter @workspace/scripts run build-m11" },
   { file: "ferry.json.gz", buildCommand: "pnpm --filter @workspace/scripts run build-ferry" },
 ];
 
@@ -277,6 +289,7 @@ export function loadDataset(): Dataset {
         mode,
         stops,
         estimatedPositions: r.estimatedPos?.length ? new Set(r.estimatedPos) : null,
+        stationTimes: r.stationTimes ?? null,
         cumulative,
         trips,
         byService,

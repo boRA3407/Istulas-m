@@ -19,4 +19,10 @@ export interface LineStop {
   direction: string | null;
   latitude: number;
   longitude: number;
+  /** M11 görselinde bu istasyon ve yön için verilen ilk tren saati (HH:MM) */
+  firstTrain?: string;
+  /** M11 görselinde bu istasyon ve yön için verilen son tren saati (HH:MM) */
+  lastTrain?: string;
+  /** Son tren saati gece yarısından sonraki servis gününe geçiyorsa true */
+  lastTrainAfterMidnight?: boolean;
 }

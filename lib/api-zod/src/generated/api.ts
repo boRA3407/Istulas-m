@@ -270,7 +270,10 @@ export const GetLineResponse = zod.object({
   "name": zod.string(),
   "direction": zod.string().nullable(),
   "latitude": zod.number(),
-  "longitude": zod.number()
+  "longitude": zod.number(),
+  "firstTrain": zod.string().optional().describe('M11 görselinde bu istasyon ve yön için verilen ilk tren saati (HH:MM)'),
+  "lastTrain": zod.string().optional().describe('M11 görselinde bu istasyon ve yön için verilen son tren saati (HH:MM)'),
+  "lastTrainAfterMidnight": zod.boolean().optional().describe('Son tren saati gece yarısından sonraki servis gününe geçiyorsa true')
 }))
 }))
 })
@@ -278,8 +281,9 @@ export const GetLineResponse = zod.object({
 
 /**
  * Hattın her güzergâh varyantı için başlangıç durağından kalkış saatleri.
- * Bu saatler çizelgeden birebir gelir (tahmin içermez). Gün seçimi
- * `day` / `date` ile yapılır; ikisi de yoksa bugün kullanılır.
+ * Tam çizelgesi bulunan hatlarda saatler birebirdir. M11 için kaynakta yalnızca
+ * her istasyonun ilk ve son tren saati vardır; ara sefer aralığı verilmemiştir.
+ * Gün seçimi `day` / `date` ile yapılır; ikisi de yoksa bugün kullanılır.
  * @summary Hattın sefer çizelgesi
  */
 export const GetLineTimetableParams = zod.object({
@@ -311,6 +315,14 @@ export const GetLineTimetableResponse = zod.object({
   "afterMidnight": zod.boolean(),
   "durationMinutes": zod.int().describe('Son durağa planlanan varış süresi (dakika)'),
   "tripId": zod.string()
+})),
+  "timetableCoverage": zod.enum(['full', 'first_last_only']).describe('M11 için yalnızca her istasyonun ilk/son tren saatleri sağlanmıştır'),
+  "stationTimes": zod.array(zod.object({
+  "sequence": zod.int(),
+  "stopName": zod.string(),
+  "firstTrain": zod.string().describe('İlk tren saati (HH:MM)'),
+  "lastTrain": zod.string().describe('Son tren saati (HH:MM)'),
+  "lastTrainAfterMidnight": zod.boolean()
 }))
 }))
 })

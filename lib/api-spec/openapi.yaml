@@ -292,8 +292,9 @@ paths:
       summary: Hattın sefer çizelgesi
       description: |
         Hattın her güzergâh varyantı için başlangıç durağından kalkış saatleri.
-        Bu saatler çizelgeden birebir gelir (tahmin içermez). Gün seçimi
-        `day` / `date` ile yapılır; ikisi de yoksa bugün kullanılır.
+        Tam çizelgesi bulunan hatlarda saatler birebirdir. M11 için kaynakta yalnızca
+        her istasyonun ilk ve son tren saati vardır; ara sefer aralığı verilmemiştir.
+        Gün seçimi `day` / `date` ile yapılır; ikisi de yoksa bugün kullanılır.
       parameters:
         - $ref: "#/components/parameters/LineCode"
         - $ref: "#/components/parameters/DayType"
@@ -928,6 +929,15 @@ components:
           type: number
         longitude:
           type: number
+        firstTrain:
+          type: string
+          description: M11 görselinde bu istasyon ve yön için verilen ilk tren saati (HH:MM)
+        lastTrain:
+          type: string
+          description: M11 görselinde bu istasyon ve yön için verilen son tren saati (HH:MM)
+        lastTrainAfterMidnight:
+          type: boolean
+          description: Son tren saati gece yarısından sonraki servis gününe geçiyorsa true
       required:
         - sequence
         - code
@@ -1008,6 +1018,14 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/TimetableEntry"
+        timetableCoverage:
+          type: string
+          enum: [full, first_last_only]
+          description: M11 için yalnızca her istasyonun ilk/son tren saatleri sağlanmıştır
+        stationTimes:
+          type: array
+          items:
+            $ref: "#/components/schemas/StationFirstLastTime"
       required:
         - variantId
         - routeName
@@ -1016,6 +1034,29 @@ components:
         - originStop
         - destinationStop
         - departures
+        - timetableCoverage
+        - stationTimes
+    StationFirstLastTime:
+      type: object
+      properties:
+        sequence:
+          type: integer
+        stopName:
+          type: string
+        firstTrain:
+          type: string
+          description: İlk tren saati (HH:MM)
+        lastTrain:
+          type: string
+          description: Son tren saati (HH:MM)
+        lastTrainAfterMidnight:
+          type: boolean
+      required:
+        - sequence
+        - stopName
+        - firstTrain
+        - lastTrain
+        - lastTrainAfterMidnight
     LineTimetable:
       type: object
       properties:

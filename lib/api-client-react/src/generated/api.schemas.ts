@@ -205,6 +205,12 @@ export interface LineStop {
   direction: string | null;
   latitude: number;
   longitude: number;
+  /** M11 görselinde bu istasyon ve yön için verilen ilk tren saati (HH:MM) */
+  firstTrain?: string;
+  /** M11 görselinde bu istasyon ve yön için verilen son tren saati (HH:MM) */
+  lastTrain?: string;
+  /** Son tren saati gece yarısından sonraki servis gününe geçiyorsa true */
+  lastTrainAfterMidnight?: boolean;
 }
 
 export interface LineVariant {
@@ -232,6 +238,27 @@ export interface TimetableEntry {
   tripId: string;
 }
 
+/**
+ * M11 için yalnızca her istasyonun ilk/son tren saatleri sağlanmıştır
+ */
+export type TimetableVariantTimetableCoverage = typeof TimetableVariantTimetableCoverage[keyof typeof TimetableVariantTimetableCoverage];
+
+
+export const TimetableVariantTimetableCoverage = {
+  full: 'full',
+  first_last_only: 'first_last_only',
+} as const;
+
+export interface StationFirstLastTime {
+  sequence: number;
+  stopName: string;
+  /** İlk tren saati (HH:MM) */
+  firstTrain: string;
+  /** Son tren saati (HH:MM) */
+  lastTrain: string;
+  lastTrainAfterMidnight: boolean;
+}
+
 export interface TimetableVariant {
   variantId: string;
   routeName: string;
@@ -242,6 +269,9 @@ export interface TimetableVariant {
   originStop: string;
   destinationStop: string;
   departures: TimetableEntry[];
+  /** M11 için yalnızca her istasyonun ilk/son tren saatleri sağlanmıştır */
+  timetableCoverage: TimetableVariantTimetableCoverage;
+  stationTimes: StationFirstLastTime[];
 }
 
 /**

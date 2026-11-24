@@ -50,7 +50,7 @@ function queueRouterRequest<T>(request: () => Promise<T>): Promise<T> {
 
 async function routeChunk(profile: RouterProfile, points: JourneyCoordinate[]): Promise<RoutedGeometry> {
   const coordinates = points.map((point) => `${point.longitude},${point.latitude}`).join(";");
-  const url = `https://routing.openstreetmap.de/${profile}/route/v1/driving/${coordinates}?overview=full&geometries=geojson&steps=false&alternatives=true`;
+  const url = `https://routing.openstreetmap.de/${profile}/route/v1/driving/${coordinates}?overview=full&geometries=geojson&steps=false&alternatives=false&continue_straight=true`;
   return queueRouterRequest(async () => {
     const response = await fetch(url, {
       headers: { Accept: "application/json", "User-Agent": "IETT-Rota/1.0" },
@@ -61,11 +61,10 @@ async function routeChunk(profile: RouterProfile, points: JourneyCoordinate[]): 
       code?: string;
       routes?: Array<{ distance?: number; geometry?: { coordinates?: unknown[] } }>;
     };
-    const shortestRoute = data.routes?.filter((route) =>
+    const route = data.routes?.find((route) =>
       Number.isFinite(route.distance) && Array.isArray(route.geometry?.coordinates))
-      .sort((left, right) => left.distance! - right.distance!)[0];
-    const rawCoordinates = shortestRoute?.geometry?.coordinates;
-    const distanceMeters = shortestRoute?.distance;
+    const rawCoordinates = route?.geometry?.coordinates;
+    const distanceMeters = route?.distance;
     if (data.code !== "Ok" || !Array.isArray(rawCoordinates)) {
       throw new Error(`OSM routing returned ${data.code ?? "no geometry"}`);
     }

@@ -374,6 +374,7 @@ export function lineDetail(line: { code: string; routes: Route[] }) {
         direction: stop.direction,
         latitude: stop.latitude,
         longitude: stop.longitude,
+        ...(route.stationTimes?.[i] ?? {}),
       })),
     })),
   };
@@ -397,6 +398,11 @@ export function lineTimetable(line: { code: string; routes: Route[] }, selection
           durationMinutes: t.durationMinutes,
           tripId: t.tripId,
         }));
+      const stationTimes = route.stationTimes?.map((times, index) => ({
+        sequence: index + 1,
+        stopName: route.stops[index]!.name,
+        ...times,
+      })) ?? [];
       return {
         variantId: route.id,
         routeName: route.name,
@@ -405,15 +411,23 @@ export function lineTimetable(line: { code: string; routes: Route[] }, selection
         originStop: route.stops[0]!.name,
         destinationStop: route.stops[lastPos]!.name,
         departures,
+        timetableCoverage: route.stationTimes ? "first_last_only" as const : "full" as const,
+        stationTimes,
       };
     })
-    .filter((v) => v.departures.length > 0);
+    .filter((v) => v.departures.length > 0 || v.stationTimes.length > 0);
 
   return {
     code: line.code,
     dayType: selection.dayType,
     serviceDate: selection.serviceDate,
-    notice: selection.notice ?? (variants.length === 0 ? "Bu hat için seçilen günde sefer bulunamadı." : null),
+    notice: selection.notice ?? (
+      variants.length === 0
+        ? "Bu hat için seçilen günde sefer bulunamadı."
+        : variants.some((variant) => variant.timetableCoverage === "first_last_only")
+          ? "M11 için yalnızca istasyon bazında ilk ve son tren saatleri var; ara sefer sıklığı verilmediği için bu hat yolculuk planlamasında kullanılamıyor."
+          : null
+    ),
     variants,
   };
 }

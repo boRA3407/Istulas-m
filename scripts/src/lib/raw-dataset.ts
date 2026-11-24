@@ -28,6 +28,12 @@ export interface RawRoute {
   stops: number[];
   /** Seferlerdeki saatleri yayımlanmış değil, hesaplanmış olan durak sıraları (bu güzergâhın tüm seferleri için). */
   estimatedPos?: number[];
+  /** Kaynak yalnızca istasyon başına ilk ve son tren saatini veriyorsa. */
+  stationTimes?: Array<{
+    firstTrain: string;
+    lastTrain: string;
+    lastTrainAfterMidnight: boolean;
+  }>;
   trips: {
     id: string[];
     svc: string[];
