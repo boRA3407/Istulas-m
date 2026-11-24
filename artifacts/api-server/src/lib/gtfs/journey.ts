@@ -25,8 +25,6 @@ const EXPLICIT_INTERCHANGE_LINKS = [
 ] as const;
 /** Araçtan inip başka araca binmek için en az süre. */
 const MIN_TRANSFER_MS = 120_000;
-/** Sıralamada her aktarmaya verilen tercih maliyeti; gerçek varış saatini değiştirmez. */
-const TRANSFER_PREFERENCE_MS = 8 * 60_000;
 /** Bu süreden sonra varışlar yok sayılır. */
 const HORIZON_MS = 8 * 3600_000;
 /** Başlangıçla varış bu mesafeden yakınsa yürüyerek gitme seçeneği de verilir (kuş uçuşu, metre). */
@@ -222,10 +220,10 @@ export interface Journey {
   legs: JourneyLeg[];
 }
 
-function compareJourneyPreference(a: Journey, b: Journey): number {
-  const aCost = a.arrivalMs + a.transfers * TRANSFER_PREFERENCE_MS;
-  const bCost = b.arrivalMs + b.transfers * TRANSFER_PREFERENCE_MS;
-  return aCost - bCost || a.transfers - b.transfers || a.arrivalMs - b.arrivalMs;
+function compareJourneyDuration(a: Journey, b: Journey): number {
+  const aDuration = a.arrivalMs - a.departureMs;
+  const bDuration = b.arrivalMs - b.departureMs;
+  return aDuration - bDuration || a.transfers - b.transfers || a.arrivalMs - b.arrivalMs;
 }
 
 const roundMinute = (ms: number) => Math.round(ms / 60_000) * 60_000;
@@ -261,6 +259,7 @@ export interface JourneyResult {
 
 const MAX_JOURNEY_ALTERNATIVES = 3;
 const MAX_ALTERNATIVE_SEARCHES = 12;
+const NO_JOURNEY_NOTICE = "Üzgünüz size uygun rota bulunamadı.";
 
 function journeySignature(journey: Journey): string {
   const transitLegs = journey.legs.filter((leg) => leg.type === "transit");
@@ -295,7 +294,7 @@ function enqueueRouteExclusions(
  */
 export function planJourney(from: JourneyPlace, to: JourneyPlace, atMs: number, params: JourneyParams): JourneyResult {
   const first = planJourneyCore(from, to, atMs, params, new Set());
-  if (first.journeys.length === 0) return first;
+  if (first.journeys.length === 0) return { journeys: [], notice: NO_JOURNEY_NOTICE };
 
   const journeys: Journey[] = [];
   const signatures = new Set<string>();
@@ -329,8 +328,8 @@ export function planJourney(from: JourneyPlace, to: JourneyPlace, atMs: number, 
     enqueueRouteExclusions(alternative.journeys, excluded, queue, queuedKeys);
   }
 
-  journeys.sort(compareJourneyPreference);
-  return { journeys: journeys.slice(0, MAX_JOURNEY_ALTERNATIVES), notice: first.notice };
+  journeys.sort(compareJourneyDuration);
+  return { journeys: journeys.slice(0, MAX_JOURNEY_ALTERNATIVES), notice: null };
 }
 
 function planJourneyCore(
@@ -556,12 +555,12 @@ function planJourneyCore(
   if (walkOnly && (journeys.length === 0 || walkOnly.arrivalMs <= Math.min(...journeys.map((j) => j.arrivalMs)))) {
     journeys.push(walkOnly);
   }
-  journeys.sort(compareJourneyPreference);
+  journeys.sort(compareJourneyDuration);
 
   if (journeys.length === 0) {
     return {
       journeys,
-      notice: `En fazla ${maxRounds - 1} aktarmayla bu iki nokta arasında güzergâh bulunamadı. Marmaray, İDO, Turyol ve Dentur verisi olmadığı için bu hatlar gerekiyorsa sonuç çıkmaz.`,
+      notice: NO_JOURNEY_NOTICE,
     };
   }
   return { journeys, notice: null };

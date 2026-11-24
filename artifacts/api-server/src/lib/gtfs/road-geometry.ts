@@ -133,7 +133,7 @@ function nextTransitLeg(legs: JourneyLeg[], startIndex: number): JourneyLeg | un
   return legs.slice(startIndex + 1).find((leg) => leg.type === "transit");
 }
 
-function refreshWalkTiming(result: JourneyResult["journeys"][number]): boolean {
+function refreshWalkTiming(result: JourneyResult["journeys"][number]): void {
   const originalDepartureMs = result.departureMs;
   let previousEndMs: number | null = null;
   let walkMeters = 0;
@@ -177,7 +177,10 @@ function refreshWalkTiming(result: JourneyResult["journeys"][number]): boolean {
 
   result.walkMeters = Math.round(walkMeters);
   if (missedConnection) {
-    return false;
+    for (const leg of result.legs) {
+      if (leg.type === "walk") leg.estimated = true;
+    }
+    return;
   }
 
   for (const update of timeline) {
@@ -188,7 +191,6 @@ function refreshWalkTiming(result: JourneyResult["journeys"][number]): boolean {
   }
   result.departureMs = result.legs[0]?.startMs ?? result.departureMs;
   result.arrivalMs = result.legs[result.legs.length - 1]?.endMs ?? result.arrivalMs;
-  return true;
 }
 
 export async function addRoadGeometry(result: JourneyResult): Promise<void> {
@@ -231,9 +233,11 @@ export async function addRoadGeometry(result: JourneyResult): Promise<void> {
     }
   }));
 
-  const originalCount = result.journeys.length;
-  result.journeys = result.journeys.filter(refreshWalkTiming);
-  if (originalCount > 0 && result.journeys.length === 0) {
-    result.notice = "Bu seçeneklerde yaya güzergâhıyla zamanında yetişilebilen sefer bulunamadı. Başka bir başlangıç noktası veya saat deneyin.";
-  }
+  for (const journey of result.journeys) refreshWalkTiming(journey);
+  result.journeys.sort((left, right) =>
+    left.arrivalMs - left.departureMs - (right.arrivalMs - right.departureMs)
+    || left.transfers - right.transfers
+    || left.arrivalMs - right.arrivalMs,
+  );
+  result.notice = result.journeys.length === 0 ? "Üzgünüz size uygun rota bulunamadı." : null;
 }

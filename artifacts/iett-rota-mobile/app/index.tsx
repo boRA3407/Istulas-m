@@ -199,7 +199,7 @@ function PlannerScreen({
       <StatusState
         icon="git-branch-outline"
         title="Güzergâh bulunamadı"
-        body={plan.data.notice ?? 'Bu iki nokta arasında uygun bir sefer bulunamadı.'}
+        body={plan.data.notice ?? 'Üzgünüz size uygun rota bulunamadı.'}
       />
     );
   } else if (!from && !to) {
@@ -362,7 +362,7 @@ function PlannerScreen({
                 <Text style={[styles.resultsTitle, { color: colors.foreground }]}>
                   {journeys.length ? `${journeys.length} rota alternatifi` : 'Rota seçenekleri'}
                 </Text>
-                <Text style={[styles.resultsSubtitle, { color: colors.mutedForeground }]}>Az aktarma öncelikli · en fazla 3 seçenek</Text>
+                <Text style={[styles.resultsSubtitle, { color: colors.mutedForeground }]}>En kısa süreden uzuna · en fazla 3 seçenek</Text>
               </View>
               {plan.isFetching && <ActivityIndicator size="small" color={colors.accent} />}
             </View>
@@ -380,7 +380,7 @@ function PlannerScreen({
               ))
             : routeState}
 
-          {!!plan.data?.notice && (
+          {!!plan.data?.notice && journeys.length > 0 && (
             <Text style={[styles.notice, { color: colors.mutedForeground }]}>{plan.data.notice}</Text>
           )}
           <Text style={[styles.attribution, { color: colors.mutedForeground }]}>
