@@ -23,7 +23,7 @@ export interface TimetableVariant {
   originStop: string;
   destinationStop: string;
   departures: TimetableEntry[];
-  /** M11 için yalnızca her istasyonun ilk/son tren saatleri sağlanmıştır */
+  /** Sefer çizelgesinin kapsamı ve tahmini olup olmadığı */
   timetableCoverage: TimetableVariantTimetableCoverage;
   stationTimes: StationFirstLastTime[];
 }

@@ -236,10 +236,12 @@ export interface TimetableEntry {
   /** Son durağa planlanan varış süresi (dakika) */
   durationMinutes: number;
   tripId: string;
+  /** Sefer saati aralık bilgisinden türetildiyse true */
+  estimated: boolean;
 }
 
 /**
- * M11 için yalnızca her istasyonun ilk/son tren saatleri sağlanmıştır
+ * Sefer çizelgesinin kapsamı ve tahmini olup olmadığı
  */
 export type TimetableVariantTimetableCoverage = typeof TimetableVariantTimetableCoverage[keyof typeof TimetableVariantTimetableCoverage];
 
@@ -247,6 +249,7 @@ export type TimetableVariantTimetableCoverage = typeof TimetableVariantTimetable
 export const TimetableVariantTimetableCoverage = {
   full: 'full',
   first_last_only: 'first_last_only',
+  estimated_interval: 'estimated_interval',
 } as const;
 
 export interface StationFirstLastTime {
@@ -269,7 +272,7 @@ export interface TimetableVariant {
   originStop: string;
   destinationStop: string;
   departures: TimetableEntry[];
-  /** M11 için yalnızca her istasyonun ilk/son tren saatleri sağlanmıştır */
+  /** Sefer çizelgesinin kapsamı ve tahmini olup olmadığı */
   timetableCoverage: TimetableVariantTimetableCoverage;
   stationTimes: StationFirstLastTime[];
 }
@@ -733,5 +736,17 @@ at?: string;
  * @maximum 4
  */
 maxTransfers?: number;
+/**
+ * Metrobüs hatlarını rota hesabına dahil et
+ */
+includeMetrobus?: boolean;
+/**
+ * Metro İstanbul metro, tramvay, füniküler ve teleferik hatlarını dahil et
+ */
+includeMetro?: boolean;
+/**
+ * Metrobüs dışındaki İETT otobüs hatlarını dahil et
+ */
+includeBus?: boolean;
 };
 

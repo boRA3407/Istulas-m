@@ -292,8 +292,9 @@ paths:
       summary: Hattın sefer çizelgesi
       description: |
         Hattın her güzergâh varyantı için başlangıç durağından kalkış saatleri.
-        Tam çizelgesi bulunan hatlarda saatler birebirdir. M11 için kaynakta yalnızca
-        her istasyonun ilk ve son tren saati vardır; ara sefer aralığı verilmemiştir.
+        Tam çizelgesi bulunan hatlarda saatler birebirdir. M11 için ara kalkışlar,
+        kullanıcı tarafından bildirilen 15 dakikalık aralık ile istasyonların ilk/son
+        saatlerinden türetilir ve tahmini olarak işaretlenir.
         Gün seçimi `day` / `date` ile yapılır; ikisi de yoksa bugün kullanılır.
       parameters:
         - $ref: "#/components/parameters/LineCode"
@@ -526,6 +527,27 @@ paths:
             minimum: 0
             maximum: 4
             default: 3
+        - name: includeMetrobus
+          in: query
+          required: false
+          description: Metrobüs hatlarını rota hesabına dahil et
+          schema:
+            type: boolean
+            default: true
+        - name: includeMetro
+          in: query
+          required: false
+          description: Metro İstanbul metro, tramvay, füniküler ve teleferik hatlarını dahil et
+          schema:
+            type: boolean
+            default: true
+        - name: includeBus
+          in: query
+          required: false
+          description: Metrobüs dışındaki İETT otobüs hatlarını dahil et
+          schema:
+            type: boolean
+            default: true
       responses:
         "200":
           description: Güzergâh seçenekleri
@@ -994,11 +1016,15 @@ components:
           description: Son durağa planlanan varış süresi (dakika)
         tripId:
           type: string
+        estimated:
+          type: boolean
+          description: Sefer saati aralık bilgisinden türetildiyse true
       required:
         - time
         - afterMidnight
         - durationMinutes
         - tripId
+        - estimated
     TimetableVariant:
       type: object
       properties:
@@ -1020,8 +1046,8 @@ components:
             $ref: "#/components/schemas/TimetableEntry"
         timetableCoverage:
           type: string
-          enum: [full, first_last_only]
-          description: M11 için yalnızca her istasyonun ilk/son tren saatleri sağlanmıştır
+          enum: [full, first_last_only, estimated_interval]
+          description: Sefer çizelgesinin kapsamı ve tahmini olup olmadığı
         stationTimes:
           type: array
           items:

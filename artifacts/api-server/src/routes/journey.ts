@@ -7,13 +7,46 @@ import { validationMessage } from "../lib/validation";
 
 const router: IRouter = Router();
 
+const BOOLEAN_QUERY_PARAMS = ["includeMetrobus", "includeMetro", "includeBus"] as const;
+
+function isBooleanQueryValue(value: unknown): value is boolean | "true" | "false" | undefined {
+  return value === undefined || value === true || value === false || value === "true" || value === "false";
+}
+
+function parseBooleanQueryValue(value: unknown): boolean | undefined {
+  if (value === undefined) return undefined;
+  return value === true || value === "true";
+}
+
 router.get("/journey", async (req, res): Promise<void> => {
-  const query = PlanJourneyQueryParams.safeParse(req.query);
+  const invalidBooleanParam = BOOLEAN_QUERY_PARAMS.find((name) => !isBooleanQueryValue(req.query[name]));
+  if (invalidBooleanParam) {
+    res.status(400).json({ error: `"${invalidBooleanParam}" must be true or false.` });
+    return;
+  }
+  const query = PlanJourneyQueryParams.safeParse({
+    ...req.query,
+    includeMetrobus: parseBooleanQueryValue(req.query.includeMetrobus),
+    includeMetro: parseBooleanQueryValue(req.query.includeMetro),
+    includeBus: parseBooleanQueryValue(req.query.includeBus),
+  });
   if (!query.success) {
     res.status(400).json({ error: validationMessage(query.error) });
     return;
   }
-  const { fromLat, fromLon, toLat, toLon, fromName, toName, at, maxTransfers } = query.data;
+  const {
+    fromLat,
+    fromLon,
+    toLat,
+    toLon,
+    fromName,
+    toName,
+    at,
+    maxTransfers,
+    includeMetrobus,
+    includeMetro,
+    includeBus,
+  } = query.data;
   let atMs = Date.now();
   if (at !== undefined) {
     const parsed = parseAt(at);
@@ -25,7 +58,7 @@ router.get("/journey", async (req, res): Promise<void> => {
   }
   const from = { name: fromName ?? "Başlangıç", latitude: fromLat, longitude: fromLon };
   const to = { name: toName ?? "Varış", latitude: toLat, longitude: toLon };
-  const result = planJourney(from, to, atMs, { maxTransfers });
+  const result = planJourney(from, to, atMs, { maxTransfers, includeMetrobus, includeMetro, includeBus });
   await addRoadGeometry(result);
   res.json(PlanJourneyResponse.parse(toJourneyResponse(from, to, atMs, result)));
 });

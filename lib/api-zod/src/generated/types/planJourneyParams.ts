@@ -55,4 +55,16 @@ at?: string;
  * @maximum 4
  */
 maxTransfers?: number;
+/**
+ * Metrobüs hatlarını rota hesabına dahil et
+ */
+includeMetrobus?: boolean;
+/**
+ * Metro İstanbul metro, tramvay, füniküler ve teleferik hatlarını dahil et
+ */
+includeMetro?: boolean;
+/**
+ * Metrobüs dışındaki İETT otobüs hatlarını dahil et
+ */
+includeBus?: boolean;
 };

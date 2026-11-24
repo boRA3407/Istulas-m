@@ -4,6 +4,7 @@ import type { Mode } from '@workspace/api-client-react';
 import { MODE_INFO } from '@/constants/modes';
 
 const metroMark = require('../assets/images/metro-istanbul-mark.png');
+const metroM3Mark = require('../assets/images/metro-m3-mark.png');
 const metrobusMark = require('../assets/images/metrobus-mark.png');
 const tramT1Mark = require('../assets/images/tram-t1-mark.png');
 const tramT4Mark = require('../assets/images/tram-t4-mark.png');
@@ -24,6 +25,17 @@ export function TransitModeIcon({
   size: number;
   color: string;
 }) {
+  if (mode === 'metro' && lineCode === 'M3') {
+    return (
+      <Image
+        source={metroM3Mark}
+        accessible={false}
+        resizeMode="contain"
+        style={{ width: size, height: size, borderRadius: size / 2 }}
+      />
+    );
+  }
+
   if (mode === 'metro') {
     return (
       <Image

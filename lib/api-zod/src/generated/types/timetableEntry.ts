@@ -17,4 +17,6 @@ export interface TimetableEntry {
   /** Son durağa planlanan varış süresi (dakika) */
   durationMinutes: number;
   tripId: string;
+  /** Sefer saati aralık bilgisinden türetildiyse true */
+  estimated: boolean;
 }

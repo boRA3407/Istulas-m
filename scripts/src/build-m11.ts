@@ -1,16 +1,17 @@
 /**
- * M11 istasyonlarını ve kullanıcı görsellerindeki istasyon bazlı ilk/son tren saatlerini API veri dosyasına yazar.
- *
- * Görseller ara sefer sıklığını ve tarifenin geçerli olduğu gün türünü içermediği için bu kaynakta sefer üretilmez.
- * M11, tam kalkış aralıkları eklenene kadar yolculuk planlayıcısında kullanılmaz.
+ * M11 istasyonlarını ve kullanıcı görsellerindeki ilk/son tren saatlerini API veri dosyasına yazar.
+ * Kullanıcının bildirdiği 15 dakikalık aralıkla ara kalkışlar üretilir; seyahat süreleri tahminidir.
  */
 import { writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
-import type { RawDataset, RawRoute, RawStop } from "./lib/raw-dataset.js";
+import { addDaysIso, compactDate, type RawDataset, type RawRoute, type RawService, type RawStop } from "./lib/raw-dataset.js";
 
-const SNAPSHOT_DATE = "2026-11-24";
+const SNAPSHOT_DATE = new Date().toISOString().slice(0, 10);
+const VALID_DAYS = 120;
+const HEADWAY_SECONDS = 15 * 60;
+const SERVICE_ID = "m11-daily";
 const here = path.dirname(fileURLToPath(import.meta.url));
 const OUT_PATH = path.resolve(here, "../../artifacts/api-server/data/m11-first-last.json.gz");
 
@@ -93,6 +94,98 @@ function serviceTimes(times: readonly (readonly [string, string])[]) {
   }));
 }
 
+function secondsFromClock(value: string): number {
+  const match = /^(\d{2}):(\d{2})$/.exec(value);
+  if (!match) throw new Error(`M11 için geçersiz saat: ${value}`);
+  return Number(match[1]) * 3600 + Number(match[2]) * 60;
+}
+
+function departuresBetween(first: string, last: string): number[] {
+  const firstSeconds = secondsFromClock(first);
+  let lastSeconds = secondsFromClock(last);
+  if (lastSeconds < firstSeconds) lastSeconds += 24 * 60 * 60;
+
+  const departures: number[] = [];
+  for (let time = firstSeconds; time <= lastSeconds; time += HEADWAY_SECONDS) departures.push(time);
+  if (departures.at(-1) !== lastSeconds) departures.push(lastSeconds);
+  return departures;
+}
+
+function matchAdjacentStations(previous: number[], next: number[]): number[] {
+  const differences: number[] = [];
+  let cursor = 0;
+  for (const time of previous) {
+    while (cursor < next.length && next[cursor]! < time) cursor++;
+    if (cursor >= next.length) break;
+    differences.push(next[cursor]! - time);
+    cursor++;
+  }
+  const sorted = [...differences].sort((a, b) => a - b);
+  const legSeconds = sorted.length ? sorted[Math.floor(sorted.length / 2)]! : 120;
+  const toleranceSeconds = 90;
+  const matchOfNext = new Array<number>(next.length).fill(-1);
+  cursor = 0;
+  for (let previousIndex = 0; previousIndex < previous.length; previousIndex++) {
+    const low = previous[previousIndex]! + legSeconds - toleranceSeconds;
+    const high = previous[previousIndex]! + legSeconds + toleranceSeconds;
+    while (cursor < next.length && next[cursor]! < low) cursor++;
+    if (cursor < next.length && next[cursor]! <= high) {
+      matchOfNext[cursor] = previousIndex;
+      cursor++;
+    }
+  }
+  return matchOfNext;
+}
+
+/** Aynı 15 dakikalık kalkış dizisindeki ardışık istasyon saatlerini seferlere bağlar. */
+function chainTrips(perStation: number[][]): number[][] {
+  const all: Array<{ tp: number[] }> = [];
+  let previousStation = -1;
+  let previousTrips: Array<{ tp: number[] }> = [];
+
+  perStation.forEach((times, stationIndex) => {
+    if (times.length === 0) return;
+    const currentTrips = new Array<{ tp: number[] }>(times.length);
+    if (previousStation < 0) {
+      times.forEach((time, timeIndex) => {
+        const trip = { tp: [stationIndex, time] };
+        all.push(trip);
+        currentTrips[timeIndex] = trip;
+      });
+    } else {
+      const matches = matchAdjacentStations(perStation[previousStation]!, times);
+      times.forEach((time, timeIndex) => {
+        const previousIndex = matches[timeIndex]!;
+        if (previousIndex >= 0) {
+          const trip = previousTrips[previousIndex]!;
+          trip.tp.push(stationIndex, time);
+          currentTrips[timeIndex] = trip;
+        } else {
+          const trip = { tp: [stationIndex, time] };
+          all.push(trip);
+          currentTrips[timeIndex] = trip;
+        }
+      });
+    }
+    previousStation = stationIndex;
+    previousTrips = currentTrips;
+  });
+
+  const lastPosition = perStation.length - 1;
+  return all
+    .map((trip) => trip.tp)
+    .filter((tp) => tp.length === perStation.length * 2 && tp[0] === 0 && tp[tp.length - 2] === lastPosition);
+}
+
+function rawTrips(routeId: string, times: readonly (readonly [string, string])[]) {
+  const trips = chainTrips(times.map(([first, last]) => departuresBetween(first, last)));
+  return {
+    id: trips.map((_, index) => `${routeId}-${String(index + 1).padStart(3, "0")}`),
+    svc: trips.map(() => SERVICE_ID),
+    tp: trips,
+  };
+}
+
 const positions = stations.map((_, index) => index);
 const routes: RawRoute[] = [
   {
@@ -103,8 +196,9 @@ const routes: RawRoute[] = [
     dir: 0,
     mode: "metro",
     stops: positions,
+    estimatedPos: positions,
     stationTimes: serviceTimes(towardGayrettepe),
-    trips: { id: [], svc: [], tp: [] },
+    trips: rawTrips("m11-halkali-to-gayrettepe", towardGayrettepe),
   },
   {
     id: "m11-gayrettepe-to-halkali",
@@ -114,30 +208,42 @@ const routes: RawRoute[] = [
     dir: 1,
     mode: "metro",
     stops: [...positions].reverse(),
+    estimatedPos: positions,
     stationTimes: serviceTimes(towardHalkali),
-    trips: { id: [], svc: [], tp: [] },
+    trips: rawTrips("m11-gayrettepe-to-halkali", towardHalkali),
   },
 ];
+
+const m11Service: RawService = {
+  name: "M11 · her gün, 15 dakikada bir (tahmini)",
+  days: [1, 1, 1, 1, 1, 1, 1],
+  start: compactDate(SNAPSHOT_DATE),
+  end: compactDate(addDaysIso(SNAPSHOT_DATE, VALID_DAYS)),
+};
 
 const output: RawDataset = {
   meta: {
     sourceName: "M11 · istasyon bazında ilk/son tren saatleri",
     sourceUrl: "https://www.openstreetmap.org/",
     snapshotDate: SNAPSHOT_DATE,
-    validFrom: SNAPSHOT_DATE.replaceAll("-", ""),
-    validTo: SNAPSHOT_DATE.replaceAll("-", ""),
+    validFrom: compactDate(SNAPSHOT_DATE),
+    validTo: compactDate(addDaysIso(SNAPSHOT_DATE, VALID_DAYS)),
     generatedAt: new Date().toISOString(),
     modes: ["metro"],
     notes: [
       "M11 durak adları ve ilk/son tren saatleri kullanıcı tarafından sağlanan görsellerden aktarılmıştır; görsellerde tarifenin geçerlilik tarihi ve gün türü belirtilmemiştir.",
       "İstasyon koordinatları OpenStreetMap verisinden alınmıştır.",
-      "Görseller ara sefer sıklığını veya tüm kalkış saatlerini içermediği için M11 yolculuk planlamasında kullanılmaz; /lines/M11/timetable yanıtında yalnızca ilk/son saatler gösterilir.",
+      "15 dakikalık sefer aralığı kullanıcı tarafından bildirilmiştir; ilk/son saatler arasındaki ara kalkışlar bu aralıkla türetilir, sefer eşlemesi ve seyahat süreleri tahminidir.",
+      "Görseller gün türünü belirtmediği için günlük hizmet varsayılmıştır; veri 120 gün geçerli kabul edilir ve tarife tarihi doğrulanmalıdır.",
     ],
   },
-  services: {},
+  services: { [SERVICE_ID]: m11Service },
   stops: rawStops,
   routes,
 };
 
 writeFileSync(OUT_PATH, gzipSync(JSON.stringify(output), { level: 9 }));
-console.log(`Yazıldı: ${OUT_PATH} | ${rawStops.length} istasyon, ${routes.length} yön, ara sefer çizelgesi yok`);
+console.log(
+  `Yazıldı: ${OUT_PATH} | ${rawStops.length} istasyon, ${routes.length} yön, ` +
+    `${routes.reduce((count, route) => count + route.trips.id.length, 0)} tahmini sefer`,
+);

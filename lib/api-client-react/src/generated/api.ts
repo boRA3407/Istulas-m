@@ -961,8 +961,9 @@ export const getGetLineTimetableUrl = (code: string,
 
 /**
  * Hattın her güzergâh varyantı için başlangıç durağından kalkış saatleri.
- * Tam çizelgesi bulunan hatlarda saatler birebirdir. M11 için kaynakta yalnızca
- * her istasyonun ilk ve son tren saati vardır; ara sefer aralığı verilmemiştir.
+ * Tam çizelgesi bulunan hatlarda saatler birebirdir. M11 için ara kalkışlar,
+ * kullanıcı tarafından bildirilen 15 dakikalık aralık ile istasyonların ilk/son
+ * saatlerinden türetilir ve tahmini olarak işaretlenir.
  * Gün seçimi `day` / `date` ile yapılır; ikisi de yoksa bugün kullanılır.
  * @summary Hattın sefer çizelgesi
  */

@@ -387,9 +387,16 @@ export function lineTimetable(line: { code: string; routes: Route[] }, selection
       const departures = selection.serviceIds
         .flatMap((serviceId) => route.byService.get(serviceId) ?? [])
         .map((trip) => {
-          const start = Math.round(timeAt(route, trip, 0).seconds / 60) * 60;
-          const end = Math.round(timeAt(route, trip, lastPos).seconds / 60) * 60;
-          return { tripId: trip.id, start, durationMinutes: Math.max(0, Math.round((end - start) / 60)) };
+          const startAt = timeAt(route, trip, 0);
+          const endAt = timeAt(route, trip, lastPos);
+          const start = Math.round(startAt.seconds / 60) * 60;
+          const end = Math.round(endAt.seconds / 60) * 60;
+          return {
+            tripId: trip.id,
+            start,
+            durationMinutes: Math.max(0, Math.round((end - start) / 60)),
+            estimated: startAt.estimated || endAt.estimated,
+          };
         })
         .sort((a, b) => a.start - b.start || naturalSort(a.tripId, b.tripId))
         .map((t) => ({
@@ -397,6 +404,7 @@ export function lineTimetable(line: { code: string; routes: Route[] }, selection
           afterMidnight: t.start >= 86400,
           durationMinutes: t.durationMinutes,
           tripId: t.tripId,
+          estimated: t.estimated,
         }));
       const stationTimes = route.stationTimes?.map((times, index) => ({
         sequence: index + 1,
@@ -411,7 +419,11 @@ export function lineTimetable(line: { code: string; routes: Route[] }, selection
         originStop: route.stops[0]!.name,
         destinationStop: route.stops[lastPos]!.name,
         departures,
-        timetableCoverage: route.stationTimes ? "first_last_only" as const : "full" as const,
+        timetableCoverage: route.stationTimes
+          ? route.estimatedPositions
+            ? "estimated_interval" as const
+            : "first_last_only" as const
+          : "full" as const,
         stationTimes,
       };
     })
@@ -424,8 +436,10 @@ export function lineTimetable(line: { code: string; routes: Route[] }, selection
     notice: selection.notice ?? (
       variants.length === 0
         ? "Bu hat için seçilen günde sefer bulunamadı."
+        : variants.some((variant) => variant.timetableCoverage === "estimated_interval")
+          ? "M11 seferleri, kullanıcı tarafından bildirilen 15 dakikalık aralık ve istasyon ilk/son saatlerinden türetilmiştir; saatler tahminidir."
         : variants.some((variant) => variant.timetableCoverage === "first_last_only")
-          ? "M11 için yalnızca istasyon bazında ilk ve son tren saatleri var; ara sefer sıklığı verilmediği için bu hat yolculuk planlamasında kullanılamıyor."
+          ? "Bu varyant için yalnızca istasyon bazında ilk ve son tren saatleri var; ara sefer sıklığı verilmediği için kalkış saatleri gösterilemiyor."
           : null
     ),
     variants,

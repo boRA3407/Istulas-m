@@ -281,8 +281,9 @@ export const GetLineResponse = zod.object({
 
 /**
  * Hattın her güzergâh varyantı için başlangıç durağından kalkış saatleri.
- * Tam çizelgesi bulunan hatlarda saatler birebirdir. M11 için kaynakta yalnızca
- * her istasyonun ilk ve son tren saati vardır; ara sefer aralığı verilmemiştir.
+ * Tam çizelgesi bulunan hatlarda saatler birebirdir. M11 için ara kalkışlar,
+ * kullanıcı tarafından bildirilen 15 dakikalık aralık ile istasyonların ilk/son
+ * saatlerinden türetilir ve tahmini olarak işaretlenir.
  * Gün seçimi `day` / `date` ile yapılır; ikisi de yoksa bugün kullanılır.
  * @summary Hattın sefer çizelgesi
  */
@@ -314,9 +315,10 @@ export const GetLineTimetableResponse = zod.object({
   "time": zod.string().describe('Başlangıç durağından kalkış saati (HH:MM)'),
   "afterMidnight": zod.boolean(),
   "durationMinutes": zod.int().describe('Son durağa planlanan varış süresi (dakika)'),
-  "tripId": zod.string()
+  "tripId": zod.string(),
+  "estimated": zod.boolean().describe('Sefer saati aralık bilgisinden türetildiyse true')
 })),
-  "timetableCoverage": zod.enum(['full', 'first_last_only']).describe('M11 için yalnızca her istasyonun ilk/son tren saatleri sağlanmıştır'),
+  "timetableCoverage": zod.enum(['full', 'first_last_only', 'estimated_interval']).describe('Sefer çizelgesinin kapsamı ve tahmini olup olmadığı'),
   "stationTimes": zod.array(zod.object({
   "sequence": zod.int(),
   "stopName": zod.string(),
@@ -500,7 +502,9 @@ export const planJourneyQueryMaxTransfersDefault = 3;
 export const planJourneyQueryMaxTransfersMin = 0;
 export const planJourneyQueryMaxTransfersMax = 4;
 
-
+export const planJourneyQueryIncludeMetrobusDefault = true;
+export const planJourneyQueryIncludeMetroDefault = true;
+export const planJourneyQueryIncludeBusDefault = true;
 
 export const PlanJourneyQueryParams = zod.object({
   "fromLat": zod.coerce.number().min(planJourneyQueryFromLatMin).max(planJourneyQueryFromLatMax).describe('Başlangıç enlemi'),
@@ -510,7 +514,10 @@ export const PlanJourneyQueryParams = zod.object({
   "fromName": zod.coerce.string().max(planJourneyQueryFromNameMax).optional().describe('Başlangıç noktasının görünen adı (yanıtta aynen döner)'),
   "toName": zod.coerce.string().max(planJourneyQueryToNameMax).optional().describe('Varış noktasının görünen adı (yanıtta aynen döner)'),
   "at": zod.coerce.string().optional().describe('Yola çıkış anı (ISO 8601). Saat dilimi yazılmazsa İstanbul saati kabul edilir. Varsayılan: şimdi.\n'),
-  "maxTransfers": zod.coerce.number().int().min(planJourneyQueryMaxTransfersMin).max(planJourneyQueryMaxTransfersMax).default(planJourneyQueryMaxTransfersDefault).describe('En fazla kaç aktarma yapılabileceği')
+  "maxTransfers": zod.coerce.number().int().min(planJourneyQueryMaxTransfersMin).max(planJourneyQueryMaxTransfersMax).default(planJourneyQueryMaxTransfersDefault).describe('En fazla kaç aktarma yapılabileceği'),
+  "includeMetrobus": zod.coerce.boolean().default(planJourneyQueryIncludeMetrobusDefault).describe('Metrobüs hatlarını rota hesabına dahil et'),
+  "includeMetro": zod.coerce.boolean().default(planJourneyQueryIncludeMetroDefault).describe('Metro İstanbul metro, tramvay, füniküler ve teleferik hatlarını dahil et'),
+  "includeBus": zod.coerce.boolean().default(planJourneyQueryIncludeBusDefault).describe('Metrobüs dışındaki İETT otobüs hatlarını dahil et')
 })
 
 export const planJourneyResponseJourneysMax = 3;

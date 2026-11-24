@@ -5,12 +5,15 @@ import {
   Alert,
   Keyboard,
   Linking,
+  Modal,
   Platform,
   Pressable,
   StyleSheet,
+  Switch,
   Text,
   View,
 } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { KeyboardAwareScrollViewCompat } from '@/components/KeyboardAwareScrollViewCompat';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
@@ -18,6 +21,7 @@ import * as Location from 'expo-location';
 import {
   getPlanJourneyQueryKey,
   usePlanJourney,
+  type Mode,
   type Place,
   type PlanJourneyParams,
 } from '@workspace/api-client-react';
@@ -26,9 +30,68 @@ import { useColors } from '@/hooks/useColors';
 import { PlaceSearch } from '@/components/PlaceSearch';
 import { JourneyCard } from '@/components/JourneyCard';
 import { RouteMap } from '@/components/RouteMap';
+import { TransitModeIcon } from '@/components/TransitModeIcon';
 
 type Endpoint = 'from' | 'to';
 type LiveLocation = { latitude: number; longitude: number; accuracy: number | null };
+type TransitPreferenceKey = 'includeMetrobus' | 'includeMetro' | 'includeBus';
+type TransitPreferences = Record<TransitPreferenceKey, boolean>;
+
+const DEFAULT_TRANSIT_PREFERENCES: TransitPreferences = {
+  includeMetrobus: true,
+  includeMetro: true,
+  includeBus: true,
+};
+const TRANSIT_PREFERENCES_STORAGE_KEY = 'istanbul-ulasim.transit-preferences.v1';
+
+function readTransitPreferences(value: string | null): TransitPreferences | null {
+  if (!value) return null;
+  try {
+    const parsed: unknown = JSON.parse(value);
+    if (typeof parsed !== 'object' || parsed === null) return null;
+    const record = parsed as Record<string, unknown>;
+    return {
+      includeMetrobus: typeof record.includeMetrobus === 'boolean' ? record.includeMetrobus : true,
+      includeMetro: typeof record.includeMetro === 'boolean' ? record.includeMetro : true,
+      includeBus: typeof record.includeBus === 'boolean' ? record.includeBus : true,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function useTransitPreferences() {
+  const [preferences, setPreferences] = useState<TransitPreferences>(DEFAULT_TRANSIT_PREFERENCES);
+  const [loaded, setLoaded] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    void AsyncStorage.getItem(TRANSIT_PREFERENCES_STORAGE_KEY)
+      .then((stored) => {
+        if (!active) return;
+        const saved = readTransitPreferences(stored);
+        if (saved) setPreferences(saved);
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        if (active) setLoaded(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!loaded) return;
+    void AsyncStorage.setItem(TRANSIT_PREFERENCES_STORAGE_KEY, JSON.stringify(preferences)).catch(() => undefined);
+  }, [loaded, preferences]);
+
+  const toggle = useCallback((key: TransitPreferenceKey) => {
+    setPreferences((current) => ({ ...current, [key]: !current[key] }));
+  }, []);
+
+  return { preferences, loaded, toggle };
+}
 
 function distanceBetweenLocations(a: LiveLocation, b: LiveLocation) {
   const radians = Math.PI / 180;
@@ -56,7 +119,7 @@ function formatDistance(meters: number) {
   return meters < 1000 ? `${Math.round(meters)} m` : `${(meters / 1000).toFixed(1)} km`;
 }
 
-function usePlannerModel() {
+function usePlannerModel(preferences: TransitPreferences, preferencesLoaded: boolean) {
   const [from, setFrom] = useState<Place | null>(null);
   const [to, setTo] = useState<Place | null>(null);
   const [selected, setSelected] = useState<number | null>(null);
@@ -70,10 +133,13 @@ function usePlannerModel() {
     fromName: from?.name ?? '',
     toName: to?.name ?? '',
     maxTransfers: 3,
+    includeMetrobus: preferences.includeMetrobus,
+    includeMetro: preferences.includeMetro,
+    includeBus: preferences.includeBus,
   };
   const plan = usePlanJourney(params, {
     query: {
-      enabled: !!from && !!to && !same,
+      enabled: preferencesLoaded && !!from && !!to && !same,
       queryKey: getPlanJourneyQueryKey(params),
       refetchInterval: 60_000,
     },
@@ -112,6 +178,155 @@ function usePlannerModel() {
   };
 }
 
+function TransitPreferenceRow({
+  mode,
+  title,
+  subtitle,
+  enabled,
+  onToggle,
+  testID,
+}: {
+  mode: Mode;
+  title: string;
+  subtitle: string;
+  enabled: boolean;
+  onToggle: () => void;
+  testID: string;
+}) {
+  const colors = useColors();
+
+  return (
+    <View style={[styles.preferenceRow, { borderBottomColor: colors.border }]}>
+      <View style={[styles.preferenceIcon, { backgroundColor: colors.secondary }]}>
+        {mode === 'bus' ? (
+          <View style={styles.iettMark}>
+            <Ionicons name="bus-outline" size={17} color={colors.primary} />
+            <Text style={[styles.iettMarkText, { color: colors.primary }]}>İETT</Text>
+          </View>
+        ) : (
+          <TransitModeIcon mode={mode} size={24} color={colors.primary} />
+        )}
+      </View>
+      <View style={styles.preferenceCopy}>
+        <Text style={[styles.preferenceTitle, { color: colors.foreground }]}>{title}</Text>
+        <Text style={[styles.preferenceSubtitle, { color: colors.mutedForeground }]}>{subtitle}</Text>
+      </View>
+      <View style={styles.preferenceControl}>
+        <Text style={[styles.preferenceState, { color: enabled ? colors.primary : colors.mutedForeground }]}>
+          {enabled ? 'AÇIK' : 'KAPALI'}
+        </Text>
+        <Switch
+          testID={testID}
+          accessibilityLabel={`${title} ${enabled ? 'açık' : 'kapalı'}`}
+          value={enabled}
+          onValueChange={onToggle}
+          trackColor={{ false: colors.muted, true: colors.primary }}
+          thumbColor={colors.card}
+          ios_backgroundColor={colors.muted}
+        />
+      </View>
+    </View>
+  );
+}
+
+function RouteSettingsSheet({
+  visible,
+  preferences,
+  onToggle,
+  onClose,
+}: {
+  visible: boolean;
+  preferences: TransitPreferences;
+  onToggle: (key: TransitPreferenceKey) => void;
+  onClose: () => void;
+}) {
+  const colors = useColors();
+  const insets = useSafeAreaInsets();
+
+  const toggle = (key: TransitPreferenceKey) => {
+    void Haptics.selectionAsync().catch(() => undefined);
+    onToggle(key);
+  };
+
+  return (
+    <Modal
+      visible={visible}
+      transparent
+      animationType="fade"
+      statusBarTranslucent
+      onRequestClose={onClose}
+    >
+      <View style={styles.settingsModalRoot} testID="route-settings-sheet">
+        <Pressable
+          testID="button-close-route-settings-backdrop"
+          accessibilityRole="button"
+          accessibilityLabel="Rota ayarlarını kapat"
+          onPress={onClose}
+          style={[StyleSheet.absoluteFill, { backgroundColor: `${colors.foreground}66` }]}
+        />
+        <View
+          style={[
+            styles.settingsSheet,
+            {
+              backgroundColor: colors.background,
+              borderColor: colors.border,
+              paddingBottom: Math.max(insets.bottom, 12) + 12,
+            },
+          ]}
+        >
+          <View style={[styles.settingsHandle, { backgroundColor: colors.border }]} />
+          <View style={styles.settingsHeader}>
+            <View style={styles.settingsHeaderCopy}>
+              <Text style={[styles.settingsTitle, { color: colors.foreground }]}>Rota ayarları</Text>
+              <Text style={[styles.settingsSubtitle, { color: colors.mutedForeground }]}>
+                Kapalı taşıtlar güzergâh hesabına katılmaz.
+              </Text>
+            </View>
+            <Pressable
+              testID="button-close-route-settings"
+              accessibilityRole="button"
+              accessibilityLabel="Ayarları kapat"
+              onPress={onClose}
+              style={({ pressed }) => [styles.settingsClose, pressed && styles.pressed]}
+            >
+              <Ionicons name="close-outline" size={23} color={colors.mutedForeground} />
+            </Pressable>
+          </View>
+
+          <TransitPreferenceRow
+            mode="metrobus"
+            title="Metrobüs"
+            subtitle="Metrobüs hatları"
+            enabled={preferences.includeMetrobus}
+            onToggle={() => toggle('includeMetrobus')}
+            testID="switch-include-metrobus"
+          />
+          <TransitPreferenceRow
+            mode="metro"
+            title="Metro"
+            subtitle="Metro, tramvay, füniküler ve teleferik"
+            enabled={preferences.includeMetro}
+            onToggle={() => toggle('includeMetro')}
+            testID="switch-include-metro"
+          />
+          <TransitPreferenceRow
+            mode="bus"
+            title="İETT otobüsleri"
+            subtitle="Metrobüs hariç otobüs hatları"
+            enabled={preferences.includeBus}
+            onToggle={() => toggle('includeBus')}
+            testID="switch-include-bus"
+          />
+
+          <Text style={[styles.settingsFootnote, { color: colors.mutedForeground }]}>
+            Vapur hatları bu üç anahtardan etkilenmez.
+          </Text>
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
 function PlannerScreen({
   model,
   locate,
@@ -121,6 +336,9 @@ function PlannerScreen({
   locationPending,
   currentLocation,
   onManualChange,
+  preferences,
+  preferencesLoaded,
+  onTogglePreference,
 }: {
   model: ReturnType<typeof usePlannerModel>;
   locate: (endpoint: Endpoint) => void;
@@ -130,11 +348,15 @@ function PlannerScreen({
   locationPending: boolean;
   currentLocation: LiveLocation | null;
   onManualChange: () => void;
+  preferences: TransitPreferences;
+  preferencesLoaded: boolean;
+  onTogglePreference: (key: TransitPreferenceKey) => void;
 }) {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const [expanded, setExpanded] = useState(true);
   const [mapOnly, setMapOnly] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [sheetHeight, setSheetHeight] = useState(0);
   const sheetTranslation = useRef(new Animated.Value(0)).current;
   const { from, to, plan, journeys, selected, same } = model;
@@ -169,6 +391,13 @@ function PlannerScreen({
   let routeState: React.ReactNode;
   if (same) {
     routeState = <StatusState icon="swap-horizontal-outline" title="Başlangıç ve varış aynı yer" body="Farklı bir varış noktası seçin." />;
+  } else if (from && to && !preferencesLoaded) {
+    routeState = (
+      <View style={styles.loading}>
+        <ActivityIndicator color={colors.accent} />
+        <Text style={[styles.loadingText, { color: colors.mutedForeground }]}>Rota ayarları yükleniyor…</Text>
+      </View>
+    );
   } else if (from && to && plan.isError) {
     routeState = (
       <StatusState
@@ -257,6 +486,26 @@ function PlannerScreen({
           </Text>
         </Pressable>
       )}
+      <Pressable
+        testID="button-route-settings"
+        accessibilityRole="button"
+        accessibilityLabel="Rota ayarlarını aç"
+        onPress={() => {
+          void Haptics.selectionAsync().catch(() => undefined);
+          setSettingsOpen(true);
+        }}
+        style={({ pressed }) => [
+          styles.routeSettingsButton,
+          {
+            top: insets.top + 12,
+            backgroundColor: colors.card,
+            borderColor: colors.border,
+          },
+          pressed && styles.pressed,
+        ]}
+      >
+        <Ionicons name="settings-outline" size={21} color={colors.primary} />
+      </Pressable>
       <Animated.View
         style={[
           styles.sheet,
@@ -407,7 +656,7 @@ function PlannerScreen({
           style={[
             styles.mapHint,
             {
-              top: mapOnly ? insets.top + 58 : Platform.OS === 'web' ? 70 : insets.top + 8,
+              top: Platform.OS === 'web' ? 70 : insets.top + 58,
               backgroundColor: colors.card,
               borderColor: colors.border,
             },
@@ -445,6 +694,15 @@ function PlannerScreen({
           </View>
         </View>
       )}
+      <RouteSettingsSheet
+        visible={settingsOpen}
+        preferences={preferences}
+        onClose={() => setSettingsOpen(false)}
+        onToggle={(key) => {
+          model.setSelected(null);
+          onTogglePreference(key);
+        }}
+      />
     </View>
   );
 }
@@ -474,7 +732,8 @@ function StatusState({
 }
 
 function NativePlanner() {
-  const model = usePlannerModel();
+  const transitPreferences = useTransitPreferences();
+  const model = usePlannerModel(transitPreferences.preferences, transitPreferences.loaded);
   const [permission, requestPermission] = Location.useForegroundPermissions();
   const [locating, setLocating] = useState<Record<Endpoint, boolean>>({ from: false, to: false });
   const [locationError, setLocationError] = useState<string | null>(null);
@@ -593,12 +852,16 @@ function NativePlanner() {
       locationPending={locating.from}
       currentLocation={currentLocation}
       onManualChange={() => { manualOriginChange.current = true; setLocationError(null); }}
+      preferences={transitPreferences.preferences}
+      preferencesLoaded={transitPreferences.loaded}
+      onTogglePreference={transitPreferences.toggle}
     />
   );
 }
 
 function WebPlanner() {
-  const model = usePlannerModel();
+  const transitPreferences = useTransitPreferences();
+  const model = usePlannerModel(transitPreferences.preferences, transitPreferences.loaded);
   const [locating, setLocating] = useState<Record<Endpoint, boolean>>({ from: false, to: false });
   const [locationError, setLocationError] = useState<string | null>(null);
   const [currentLocation, setCurrentLocation] = useState<LiveLocation | null>(null);
@@ -706,6 +969,9 @@ function WebPlanner() {
       locationPending={locating.from}
       currentLocation={currentLocation}
       onManualChange={() => { manualOriginChange.current = true; setLocationError(null); }}
+      preferences={transitPreferences.preferences}
+      preferencesLoaded={transitPreferences.loaded}
+      onTogglePreference={transitPreferences.toggle}
     />
   );
 }
@@ -763,6 +1029,25 @@ const styles = StyleSheet.create({
   mapHintStatus: { marginTop: 2, fontSize: 9 },
   mapModeButton: { position: 'absolute', left: 14, zIndex: 20, minHeight: 38, paddingHorizontal: 12, borderWidth: 1, borderRadius: 20, flexDirection: 'row', alignItems: 'center', gap: 6, shadowColor: '#0c2231', shadowOpacity: 0.12, shadowRadius: 10, shadowOffset: { width: 0, height: 3 }, elevation: 5 },
   mapModeButtonText: { fontSize: 11, fontFamily: 'BricolageGrotesque_700Bold' },
+  routeSettingsButton: { position: 'absolute', right: 14, zIndex: 21, width: 44, height: 44, borderWidth: 1, borderRadius: 22, alignItems: 'center', justifyContent: 'center', shadowColor: '#0c2231', shadowOpacity: 0.14, shadowRadius: 10, shadowOffset: { width: 0, height: 3 }, elevation: 6 },
+  settingsModalRoot: { flex: 1, justifyContent: 'flex-end' },
+  settingsSheet: { borderTopWidth: StyleSheet.hairlineWidth, borderTopLeftRadius: 25, borderTopRightRadius: 25, paddingHorizontal: 18, paddingTop: 11 },
+  settingsHandle: { alignSelf: 'center', width: 36, height: 4, borderRadius: 2, marginBottom: 12 },
+  settingsHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 5 },
+  settingsHeaderCopy: { flex: 1, minWidth: 0, paddingRight: 8 },
+  settingsTitle: { fontSize: 20, fontFamily: 'BricolageGrotesque_800ExtraBold' },
+  settingsSubtitle: { marginTop: 3, fontSize: 12, lineHeight: 17 },
+  settingsClose: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
+  preferenceRow: { minHeight: 72, flexDirection: 'row', alignItems: 'center', borderBottomWidth: StyleSheet.hairlineWidth },
+  preferenceIcon: { width: 42, height: 42, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
+  iettMark: { alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 1 },
+  iettMarkText: { fontSize: 8, fontFamily: 'BricolageGrotesque_800ExtraBold' },
+  preferenceCopy: { flex: 1, minWidth: 0, marginLeft: 10 },
+  preferenceTitle: { fontSize: 14, fontFamily: 'BricolageGrotesque_700Bold' },
+  preferenceSubtitle: { marginTop: 2, fontSize: 10, lineHeight: 14 },
+  preferenceControl: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  preferenceState: { minWidth: 43, textAlign: 'right', fontSize: 8, letterSpacing: 0.4, fontFamily: 'BricolageGrotesque_800ExtraBold' },
+  settingsFootnote: { marginTop: 10, fontSize: 10, lineHeight: 14 },
   mapAttribution: { position: 'absolute', left: 10, paddingHorizontal: 7, paddingVertical: 4, borderRadius: 7, overflow: 'hidden', fontSize: 9 },
   pressed: { opacity: 0.65 },
 });

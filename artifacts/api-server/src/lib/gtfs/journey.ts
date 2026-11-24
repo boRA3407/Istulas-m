@@ -250,6 +250,9 @@ const placePoint = (place: JourneyPlace): JourneyPoint => ({
 
 export interface JourneyParams {
   maxTransfers: number;
+  includeMetrobus?: boolean;
+  includeMetro?: boolean;
+  includeBus?: boolean;
 }
 
 export interface JourneyResult {
@@ -260,6 +263,15 @@ export interface JourneyResult {
 const MAX_JOURNEY_ALTERNATIVES = 3;
 const MAX_ALTERNATIVE_SEARCHES = 12;
 const NO_JOURNEY_NOTICE = "Üzgünüz size uygun rota bulunamadı.";
+
+function modeIsEnabled(mode: Mode, params: JourneyParams): boolean {
+  if (mode === "bus") return params.includeBus !== false;
+  if (mode === "metrobus") return params.includeMetrobus !== false;
+  if (mode === "metro" || mode === "tram" || mode === "funicular" || mode === "cablecar") {
+    return params.includeMetro !== false;
+  }
+  return true;
+}
 
 function journeySignature(journey: Journey): string {
   const transitLegs = journey.legs.filter((leg) => leg.type === "transit");
@@ -468,6 +480,7 @@ function planJourneyCore(
     const queue = new Map<Route, number>();
     for (const stopIndex of marked) {
       for (const { route, pos } of ds.occurrences.get(stopIndex) ?? []) {
+        if (!modeIsEnabled(route.mode, params)) continue;
         const known = queue.get(route);
         if (known === undefined || pos < known) queue.set(route, pos);
       }
