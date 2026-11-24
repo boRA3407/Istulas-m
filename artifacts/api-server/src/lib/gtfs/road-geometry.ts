@@ -1,4 +1,5 @@
 import type { GeometryStatus, JourneyCoordinate, JourneyLeg, JourneyResult } from "./journey";
+import { logger } from "../logger";
 
 type RouterProfile = "routed-car" | "routed-foot";
 type RoutedGeometry = { coordinates: JourneyCoordinate[]; distanceMeters: number };
@@ -9,7 +10,10 @@ const CACHE_TTL_MS = 30 * 24 * 60 * 60_000;
 const FAILURE_TTL_MS = 2 * 60_000;
 const REQUEST_TIMEOUT_MS = 7_000;
 const MIN_REQUEST_INTERVAL_MS = 1_000;
-const MAX_WAYPOINTS_PER_REQUEST = 25;
+const MAX_OSRM_WAYPOINTS_PER_REQUEST = 25;
+const MAX_VALHALLA_WAYPOINTS_PER_REQUEST = 10;
+const VALHALLA_ENDPOINT = "https://valhalla1.openstreetmap.de/route";
+const ROUTING_VERSION = "major-roads-v1";
 
 const geometryCache = new Map<string, GeometryCacheEntry>();
 const inflight = new Map<string, Promise<RoutedGeometry | null>>();
@@ -48,39 +52,155 @@ function queueRouterRequest<T>(request: () => Promise<T>): Promise<T> {
   return run;
 }
 
-async function routeChunk(profile: RouterProfile, points: JourneyCoordinate[]): Promise<RoutedGeometry> {
+function decodePolyline6(encoded: string): JourneyCoordinate[] {
+  const coordinates: JourneyCoordinate[] = [];
+  const factor = 1_000_000;
+  let index = 0;
+  let latitude = 0;
+  let longitude = 0;
+
+  const readDelta = (): number => {
+    let result = 0;
+    let shift = 0;
+    let byte: number;
+    do {
+      if (index >= encoded.length || shift > 30) throw new Error("Valhalla returned an invalid encoded shape.");
+      byte = encoded.charCodeAt(index++) - 63;
+      if (byte < 0 || byte > 63) throw new Error("Valhalla returned an invalid encoded shape.");
+      result |= (byte & 0x1f) << shift;
+      shift += 5;
+    } while (byte >= 0x20);
+    return (result & 1) ? ~(result >> 1) : result >> 1;
+  };
+
+  while (index < encoded.length) {
+    latitude += readDelta();
+    longitude += readDelta();
+    const point = { latitude: latitude / factor, longitude: longitude / factor };
+    if (
+      Number.isFinite(point.latitude)
+      && Number.isFinite(point.longitude)
+      && point.latitude >= -90
+      && point.latitude <= 90
+      && point.longitude >= -180
+      && point.longitude <= 180
+    ) {
+      coordinates.push(point);
+    }
+  }
+
+  return coordinates;
+}
+
+async function routeWithValhalla(points: JourneyCoordinate[]): Promise<RoutedGeometry> {
+  const response = await fetch(VALHALLA_ENDPOINT, {
+    method: "POST",
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+      "User-Agent": "IETT-Rota/1.0",
+    },
+    body: JSON.stringify({
+      locations: points.map(({ latitude, longitude }) => ({
+        lat: latitude,
+        lon: longitude,
+        type: "break",
+      })),
+      costing: "auto",
+      costing_options: {
+        auto: {
+          // Prefer higher-class roads while still allowing shorter local access to each stop.
+          use_highways: 0.85,
+          use_tolls: 0.7,
+        },
+      },
+      units: "kilometers",
+      shape_format: "polyline6",
+    }),
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+  });
+  if (!response.ok) throw new Error(`Valhalla routing returned ${response.status}`);
+
+  const data = await response.json() as {
+    trip?: {
+      legs?: Array<{ shape?: string; summary?: { length?: number } }>;
+      summary?: { length?: number };
+    };
+    error?: string;
+  };
+  const legs = data.trip?.legs;
+  if (data.error || !Array.isArray(legs) || legs.length === 0) {
+    throw new Error(data.error ?? "Valhalla returned no route geometry.");
+  }
+
+  const coordinates: JourneyCoordinate[] = [];
+  let legDistanceMeters = 0;
+  for (const leg of legs) {
+    if (typeof leg.shape !== "string") throw new Error("Valhalla returned a leg without a road shape.");
+    const decoded = decodePolyline6(leg.shape);
+    if (decoded.length < 2) throw new Error("Valhalla returned incomplete road geometry.");
+    coordinates.push(...(coordinates.length ? decoded.slice(1) : decoded));
+    if (typeof leg.summary?.length === "number" && Number.isFinite(leg.summary.length)) {
+      legDistanceMeters += leg.summary.length * 1_000;
+    }
+  }
+
+  const tripDistanceMeters = typeof data.trip?.summary?.length === "number"
+    ? data.trip.summary.length * 1_000
+    : legDistanceMeters;
+  if (coordinates.length < 2 || !Number.isFinite(tripDistanceMeters) || tripDistanceMeters <= 0) {
+    throw new Error("Valhalla returned incomplete route geometry.");
+  }
+  return { coordinates, distanceMeters: tripDistanceMeters };
+}
+
+async function routeWithOsrm(profile: RouterProfile, points: JourneyCoordinate[]): Promise<RoutedGeometry> {
   const coordinates = points.map((point) => `${point.longitude},${point.latitude}`).join(";");
   const url = `https://routing.openstreetmap.de/${profile}/route/v1/driving/${coordinates}?overview=full&geometries=geojson&steps=false&alternatives=false&continue_straight=true`;
-  return queueRouterRequest(async () => {
-    const response = await fetch(url, {
-      headers: { Accept: "application/json", "User-Agent": "IETT-Rota/1.0" },
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-    });
-    if (!response.ok) throw new Error(`OSM routing returned ${response.status}`);
-    const data = await response.json() as {
-      code?: string;
-      routes?: Array<{ distance?: number; geometry?: { coordinates?: unknown[] } }>;
-    };
-    const route = data.routes?.find((route) =>
-      Number.isFinite(route.distance) && Array.isArray(route.geometry?.coordinates))
-    const rawCoordinates = route?.geometry?.coordinates;
-    const distanceMeters = route?.distance;
-    if (data.code !== "Ok" || !Array.isArray(rawCoordinates)) {
-      throw new Error(`OSM routing returned ${data.code ?? "no geometry"}`);
-    }
-    const result = rawCoordinates.flatMap((value) => {
-      if (!Array.isArray(value) || value.length < 2) return [];
-      const longitude = Number(value[0]);
-      const latitude = Number(value[1]);
-      if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return [];
-      if (latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180) return [];
-      return [{ latitude, longitude }];
-    });
-    if (result.length < 2 || typeof distanceMeters !== "number" || !Number.isFinite(distanceMeters)) {
-      throw new Error("OSM routing returned incomplete geometry");
-    }
-    return { coordinates: result, distanceMeters };
+  const response = await fetch(url, {
+    headers: { Accept: "application/json", "User-Agent": "IETT-Rota/1.0" },
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
   });
+  if (!response.ok) throw new Error(`OSM routing returned ${response.status}`);
+  const data = await response.json() as {
+    code?: string;
+    routes?: Array<{ distance?: number; geometry?: { coordinates?: unknown[] } }>;
+  };
+  const route = data.routes?.find((candidate) =>
+    Number.isFinite(candidate.distance) && Array.isArray(candidate.geometry?.coordinates));
+  const rawCoordinates = route?.geometry?.coordinates;
+  const distanceMeters = route?.distance;
+  if (data.code !== "Ok" || !Array.isArray(rawCoordinates)) {
+    throw new Error(`OSM routing returned ${data.code ?? "no geometry"}`);
+  }
+  const result = rawCoordinates.flatMap((value) => {
+    if (!Array.isArray(value) || value.length < 2) return [];
+    const longitude = Number(value[0]);
+    const latitude = Number(value[1]);
+    if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return [];
+    if (latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180) return [];
+    return [{ latitude, longitude }];
+  });
+  if (result.length < 2 || typeof distanceMeters !== "number" || !Number.isFinite(distanceMeters)) {
+    throw new Error("OSM routing returned incomplete geometry");
+  }
+  return { coordinates: result, distanceMeters };
+}
+
+async function routeChunk(profile: RouterProfile, points: JourneyCoordinate[]): Promise<RoutedGeometry> {
+  if (profile === "routed-car") {
+    try {
+      return await queueRouterRequest(() => routeWithValhalla(points));
+    } catch (error) {
+      logger.warn(
+        { error: error instanceof Error ? error.message : String(error) },
+        "Valhalla preferred-road route failed; falling back to OSRM",
+      );
+      // Keep the route drawable if the highway-preferring service is temporarily unavailable.
+      return queueRouterRequest(() => routeWithOsrm(profile, points));
+    }
+  }
+  return queueRouterRequest(() => routeWithOsrm(profile, points));
 }
 
 async function routeOrderedStops(profile: RouterProfile, points: JourneyCoordinate[]): Promise<RoutedGeometry | null> {
@@ -95,8 +215,11 @@ async function routeOrderedStops(profile: RouterProfile, points: JourneyCoordina
 
   const combined: JourneyCoordinate[] = [];
   let distanceMeters = 0;
-  for (let start = 0; start < uniquePoints.length - 1; start += MAX_WAYPOINTS_PER_REQUEST - 1) {
-    const chunk = uniquePoints.slice(start, start + MAX_WAYPOINTS_PER_REQUEST);
+  const maxWaypoints = profile === "routed-car"
+    ? MAX_VALHALLA_WAYPOINTS_PER_REQUEST
+    : MAX_OSRM_WAYPOINTS_PER_REQUEST;
+  for (let start = 0; start < uniquePoints.length - 1; start += maxWaypoints - 1) {
+    const chunk = uniquePoints.slice(start, start + maxWaypoints);
     const routed = await routeChunk(profile, chunk);
     combined.push(...(combined.length ? routed.coordinates.slice(1) : routed.coordinates));
     distanceMeters += routed.distanceMeters;
@@ -105,7 +228,7 @@ async function routeOrderedStops(profile: RouterProfile, points: JourneyCoordina
 }
 
 function getRoadGeometry(profile: RouterProfile, points: JourneyCoordinate[]): Promise<RoutedGeometry | null> {
-  const key = `${profile}:${coordinateKey(points)}`;
+  const key = `${profile}:${ROUTING_VERSION}:${coordinateKey(points)}`;
   const cached = geometryCache.get(key);
   if (cached && cached.expiresAt > Date.now()) return Promise.resolve(cached.geometry);
   if (cached) geometryCache.delete(key);

@@ -1,4 +1,4 @@
 - [İETT data source quirks](iett-gtfs-data.md) — schedule snapshots need a mirror, but the IETT live-position SOAP endpoint is separately reachable.
 - [Map tile provider](map-tiles.md) — CARTO Voyager raster tiles are watermarked "API KEY REQUIRED"; use OSM standard tiles.
 - [Metro and ferry data sources](metro-ferry-data-sources.md) — reachable Metro İstanbul API, Şehir Hatları only via webFetch, out-of-scope operators, ferry return-direction gap.
-- [Route geometry and walking](road-routing.md) — buses use cached road routes, Metrobus stays stop-to-stop, and walking uses OSM pedestrian paths.
+- [Route geometry and walking](road-routing.md) — buses prefer major roads with Valhalla and fall back to OSRM; Metrobus stays stop-to-stop.
