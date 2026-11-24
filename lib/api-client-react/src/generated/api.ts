@@ -4,7 +4,7 @@
  * Api
  * İstanbul toplu taşıma (İETT otobüs ve metrobüs, Metro İstanbul metro/tramvay/füniküler/teleferik,
  * Şehir Hatları vapurları) durak, hat ve planlanan sefer saatleri API'si.
- * Veri kaynakları `GET /meta` içinde listelenir. Canlı araç konumu içermez.
+ * Planlı tarife kaynakları `GET /meta` içinde listelenir; canlı İETT araç konumları ayrı uç noktadan alınır.
  * Saatler Europe/Istanbul (UTC+03:00) saatindedir.
  *
  * OpenAPI spec version: 0.1.0
@@ -27,10 +27,12 @@ import type {
 import type {
   DatasetInfo,
   ErrorResponse,
+  GetIettLiveVehiclesParams,
   GetLineTimetableParams,
   GetStopDeparturesParams,
   GetStopScheduleParams,
   HealthStatus,
+  IettLiveVehicleList,
   JourneyPlan,
   LineDetail,
   LineList,
@@ -1399,6 +1401,116 @@ export function usePlanJourney<TData = Awaited<ReturnType<typeof planJourney>>, 
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
   const queryOptions = getPlanJourneyQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetIettLiveVehiclesUrl = (params: GetIettLiveVehiclesParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/live/iett-vehicles?${stringifiedParams}` : `/api/live/iett-vehicles`
+}
+
+/**
+ * İBB'nin İETT araç takip servisini kullanarak yalnızca seçili güzergâhta bulunan en fazla dört
+ * otobüs hattının güncel araç konumlarını döndürür. Hat kodları virgülle ayrılır.
+ * @summary Seçili İETT hatlarındaki canlı araç konumları
+ */
+export const getIettLiveVehicles = async (params: GetIettLiveVehiclesParams, options?: Parameters<typeof customFetch>[1]): Promise<IettLiveVehicleList> => {
+
+  return customFetch<IettLiveVehicleList>(getGetIettLiveVehiclesUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetIettLiveVehiclesQueryKey = (params?: GetIettLiveVehiclesParams,) => {
+    return [
+    `/api/live/iett-vehicles`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetIettLiveVehiclesQueryOptions = <TData = Awaited<ReturnType<typeof getIettLiveVehicles>>, TError = ErrorType<ErrorResponse>>(params: GetIettLiveVehiclesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getIettLiveVehicles>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetIettLiveVehiclesQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getIettLiveVehicles>>> = ({ signal }) => getIettLiveVehicles(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getIettLiveVehicles>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetIettLiveVehiclesQueryResult = NonNullable<Awaited<ReturnType<typeof getIettLiveVehicles>>>
+export type GetIettLiveVehiclesQueryError = ErrorType<ErrorResponse>
+
+
+export function useGetIettLiveVehicles<TData = Awaited<ReturnType<typeof getIettLiveVehicles>>, TError = ErrorType<ErrorResponse>>(
+ params: GetIettLiveVehiclesParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getIettLiveVehicles>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getIettLiveVehicles>>,
+          TError,
+          Awaited<ReturnType<typeof getIettLiveVehicles>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetIettLiveVehicles<TData = Awaited<ReturnType<typeof getIettLiveVehicles>>, TError = ErrorType<ErrorResponse>>(
+ params: GetIettLiveVehiclesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getIettLiveVehicles>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getIettLiveVehicles>>,
+          TError,
+          Awaited<ReturnType<typeof getIettLiveVehicles>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetIettLiveVehicles<TData = Awaited<ReturnType<typeof getIettLiveVehicles>>, TError = ErrorType<ErrorResponse>>(
+ params: GetIettLiveVehiclesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getIettLiveVehicles>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Seçili İETT hatlarındaki canlı araç konumları
+ */
+
+export function useGetIettLiveVehicles<TData = Awaited<ReturnType<typeof getIettLiveVehicles>>, TError = ErrorType<ErrorResponse>>(
+ params: GetIettLiveVehiclesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getIettLiveVehicles>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetIettLiveVehiclesQueryOptions(params,options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 

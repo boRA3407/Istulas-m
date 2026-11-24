@@ -203,7 +203,7 @@ export function PlaceSearch({
                           <TransitModeIcon
                             mode={place.mode}
                             lineCode={place.lineCodes?.[0]}
-                            size={17}
+                            size={22}
                             color={colors.primaryForeground}
                           />
                         ) : (
@@ -273,7 +273,7 @@ const styles = StyleSheet.create({
   emptyText: { paddingHorizontal: 12, paddingVertical: 12, fontSize: 13 },
   results: { maxHeight: 210 },
   result: { minHeight: 53, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 10, gap: 9, borderBottomWidth: StyleSheet.hairlineWidth },
-  resultIcon: { width: 29, height: 29, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
+  resultIcon: { width: 36, height: 36, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
   resultTramLogos: { minWidth: 29, flexDirection: 'row', alignItems: 'center', gap: 2 },
   resultCopy: { flex: 1, minWidth: 0 },
   resultName: { fontSize: 13, fontFamily: 'BricolageGrotesque_700Bold' },

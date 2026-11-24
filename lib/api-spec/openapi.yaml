@@ -6,7 +6,7 @@ info:
   description: |
     İstanbul toplu taşıma (İETT otobüs ve metrobüs, Metro İstanbul metro/tramvay/füniküler/teleferik,
     Şehir Hatları vapurları) durak, hat ve planlanan sefer saatleri API'si.
-    Veri kaynakları `GET /meta` içinde listelenir. Canlı araç konumu içermez.
+    Planlı tarife kaynakları `GET /meta` içinde listelenir; canlı İETT araç konumları ayrı uç noktadan alınır.
     Saatler Europe/Istanbul (UTC+03:00) saatindedir.
 servers:
   - url: /api
@@ -26,6 +26,8 @@ tags:
     description: Yer ve durak arama
   - name: journey
     description: İki nokta arası aktarmalı en erken varış güzergâhı
+  - name: vehicles
+    description: İETT canlı araç konumları
 paths:
   /healthz:
     get:
@@ -557,6 +559,42 @@ paths:
                 $ref: "#/components/schemas/JourneyPlan"
         "400":
           description: Geçersiz istek
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /live/iett-vehicles:
+    get:
+      operationId: getIettLiveVehicles
+      tags: [vehicles]
+      summary: Seçili İETT hatlarındaki canlı araç konumları
+      description: |
+        İBB'nin İETT araç takip servisini kullanarak yalnızca seçili güzergâhta bulunan en fazla dört
+        otobüs hattının güncel araç konumlarını döndürür. Hat kodları virgülle ayrılır.
+      parameters:
+        - name: lineCodes
+          in: query
+          required: true
+          description: Seçili güzergâhtaki en fazla dört İETT otobüs hattı (ör. `15B,14B`)
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 100
+      responses:
+        "200":
+          description: Araç konumları
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IettLiveVehicleList"
+        "400":
+          description: Geçersiz hat kodu
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "502":
+          description: İBB canlı araç servisine geçici olarak ulaşılamıyor
           content:
             application/json:
               schema:
@@ -1305,6 +1343,53 @@ components:
       required:
         - latitude
         - longitude
+    IettLiveVehicle:
+      type: object
+      properties:
+        lineCode:
+          type: string
+        vehicleCode:
+          type: string
+          description: Araç takip ekranındaki filo numarası
+        direction:
+          type: string
+        latitude:
+          type: number
+        longitude:
+          type: number
+        observedAt:
+          type: string
+          format: date-time
+          description: İETT kaynağındaki son konum zamanı
+        nearbyStopCode:
+          type: ["string", "null"]
+      required:
+        - lineCode
+        - vehicleCode
+        - direction
+        - latitude
+        - longitude
+        - observedAt
+        - nearbyStopCode
+    IettLiveVehicleList:
+      type: object
+      properties:
+        vehicles:
+          type: array
+          items:
+            $ref: "#/components/schemas/IettLiveVehicle"
+        receivedAt:
+          type: string
+          format: date-time
+        unavailableLineCodes:
+          type: array
+          items:
+            type: string
+          description: Canlı verisi geçici olarak alınamayan hatlar
+      required:
+        - vehicles
+        - receivedAt
+        - unavailableLineCodes
     JourneyLeg:
       type: object
       description: Yürüyüş (`walk`) ya da tek bir araçla yolculuk (`transit`)

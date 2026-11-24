@@ -1,5 +1,4 @@
-import React, { useEffect } from 'react';
-import { Image, Platform } from 'react-native';
+import React, { useEffect, useState } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
@@ -16,6 +15,7 @@ import {
 import { JetBrainsMono_400Regular, JetBrainsMono_700Bold } from '@expo-google-fonts/jetbrains-mono';
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
+import { Asset } from 'expo-asset';
 import { setBaseUrl } from '@workspace/api-client-react';
 
 setBaseUrl(`https://${process.env.EXPO_PUBLIC_DOMAIN}`);
@@ -40,6 +40,7 @@ function RootLayoutNav() {
 }
 
 export default function RootLayout() {
+  const [transitAssetsLoaded, setTransitAssetsLoaded] = useState(false);
   const [fontsLoaded, fontError] = useFonts({
     BricolageGrotesque_400Regular,
     BricolageGrotesque_500Medium,
@@ -51,20 +52,24 @@ export default function RootLayout() {
   });
 
   useEffect(() => {
-    if (Platform.OS === 'web' || typeof Image.prefetch !== 'function') return;
-    for (const source of TRANSIT_IMAGE_ASSETS) {
-      const uri = Image.resolveAssetSource(source)?.uri;
-      if (uri) void Image.prefetch(uri).catch(() => undefined);
-    }
+    let active = true;
+    void Asset.loadAsync(TRANSIT_IMAGE_ASSETS)
+      .catch(() => undefined)
+      .finally(() => {
+        if (active) setTransitAssetsLoaded(true);
+      });
+    return () => {
+      active = false;
+    };
   }, []);
 
   useEffect(() => {
-    if (fontsLoaded || fontError) {
+    if ((fontsLoaded || fontError) && transitAssetsLoaded) {
       SplashScreen.hideAsync();
     }
-  }, [fontsLoaded, fontError]);
+  }, [fontsLoaded, fontError, transitAssetsLoaded]);
 
-  if (!fontsLoaded && !fontError) return null;
+  if ((!fontsLoaded && !fontError) || !transitAssetsLoaded) return null;
 
   return (
     <SafeAreaProvider>

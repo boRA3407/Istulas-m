@@ -25,7 +25,8 @@
         {
           "locationWhenInUsePermission": "Haritada güncel konumunuzu göstermek ve toplu taşıma rotası için başlangıç noktasını belirlemek üzere konum izni kullanılır."
         }
-      ]
+      ],
+      "expo-asset"
     ],
     "experiments": {
       "typedRoutes": true,

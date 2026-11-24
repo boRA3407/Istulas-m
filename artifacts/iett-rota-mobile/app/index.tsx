@@ -20,7 +20,9 @@ import * as Haptics from 'expo-haptics';
 import * as Location from 'expo-location';
 import {
   getPlanJourneyQueryKey,
+  useGetIettLiveVehicles,
   usePlanJourney,
+  type IettLiveVehicle,
   type Mode,
   type Place,
   type PlanJourneyParams,
@@ -34,13 +36,14 @@ import { TransitModeIcon } from '@/components/TransitModeIcon';
 
 type Endpoint = 'from' | 'to';
 type LiveLocation = { latitude: number; longitude: number; accuracy: number | null };
-type TransitPreferenceKey = 'includeMetrobus' | 'includeMetro' | 'includeBus';
+type TransitPreferenceKey = 'includeMetrobus' | 'includeMetro' | 'includeBus' | 'showIettLiveLocations';
 type TransitPreferences = Record<TransitPreferenceKey, boolean>;
 
 const DEFAULT_TRANSIT_PREFERENCES: TransitPreferences = {
   includeMetrobus: true,
   includeMetro: true,
   includeBus: true,
+  showIettLiveLocations: true,
 };
 const TRANSIT_PREFERENCES_STORAGE_KEY = 'istanbul-ulasim.transit-preferences.v1';
 
@@ -54,6 +57,9 @@ function readTransitPreferences(value: string | null): TransitPreferences | null
       includeMetrobus: typeof record.includeMetrobus === 'boolean' ? record.includeMetrobus : true,
       includeMetro: typeof record.includeMetro === 'boolean' ? record.includeMetro : true,
       includeBus: typeof record.includeBus === 'boolean' ? record.includeBus : true,
+      showIettLiveLocations: typeof record.showIettLiveLocations === 'boolean'
+        ? record.showIettLiveLocations
+        : true,
     };
   } catch {
     return null;
@@ -229,6 +235,49 @@ function TransitPreferenceRow({
   );
 }
 
+function IettLiveLocationPreferenceRow({
+  enabled,
+  onToggle,
+}: {
+  enabled: boolean;
+  onToggle: () => void;
+}) {
+  const colors = useColors();
+
+  return (
+    <View style={[styles.preferenceRow, { borderBottomColor: colors.border }]}>
+      <View style={[styles.preferenceIcon, { backgroundColor: colors.secondary }]}>
+        <View style={styles.liveLocationIcon}>
+          <Ionicons name="bus-outline" size={18} color={colors.primary} />
+          <View style={[styles.liveLocationPin, { backgroundColor: colors.primary }]}>
+            <Ionicons name="location" size={9} color={colors.primaryForeground} />
+          </View>
+        </View>
+      </View>
+      <View style={styles.preferenceCopy}>
+        <Text style={[styles.preferenceTitle, { color: colors.foreground }]}>İETT canlı konumu</Text>
+        <Text style={[styles.preferenceSubtitle, { color: colors.mutedForeground }]}>
+          Seçili rotadaki otobüsleri haritada göster
+        </Text>
+      </View>
+      <View style={styles.preferenceControl}>
+        <Text style={[styles.preferenceState, { color: enabled ? colors.primary : colors.mutedForeground }]}>
+          {enabled ? 'AÇIK' : 'KAPALI'}
+        </Text>
+        <Switch
+          testID="switch-show-iett-live-locations"
+          accessibilityLabel={`İETT canlı konumu ${enabled ? 'açık' : 'kapalı'}`}
+          value={enabled}
+          onValueChange={onToggle}
+          trackColor={{ false: colors.muted, true: colors.primary }}
+          thumbColor={colors.card}
+          ios_backgroundColor={colors.muted}
+        />
+      </View>
+    </View>
+  );
+}
+
 function RouteSettingsSheet({
   visible,
   preferences,
@@ -279,7 +328,7 @@ function RouteSettingsSheet({
             <View style={styles.settingsHeaderCopy}>
               <Text style={[styles.settingsTitle, { color: colors.foreground }]}>Rota ayarları</Text>
               <Text style={[styles.settingsSubtitle, { color: colors.mutedForeground }]}>
-                Kapalı taşıtlar güzergâh hesabına katılmaz.
+                Ulaşım türlerini ve canlı araç görünümünü yönetin.
               </Text>
             </View>
             <Pressable
@@ -317,9 +366,13 @@ function RouteSettingsSheet({
             onToggle={() => toggle('includeBus')}
             testID="switch-include-bus"
           />
+          <IettLiveLocationPreferenceRow
+            enabled={preferences.showIettLiveLocations}
+            onToggle={() => toggle('showIettLiveLocations')}
+          />
 
           <Text style={[styles.settingsFootnote, { color: colors.mutedForeground }]}>
-            Vapur hatları bu üç anahtardan etkilenmez.
+            Canlı konum yalnızca seçili rotadaki İETT otobüsleri içindir.
           </Text>
         </View>
       </View>
@@ -361,6 +414,29 @@ function PlannerScreen({
   const sheetTranslation = useRef(new Animated.Value(0)).current;
   const { from, to, plan, journeys, selected, same } = model;
   const activeJourney = selected == null ? null : journeys[selected] ?? null;
+  const selectedIettLineCodes = useMemo(() => {
+    if (!activeJourney) return [];
+    const lineCodes = activeJourney.legs.flatMap((leg) =>
+      leg.type === 'transit' && leg.mode === 'bus' && leg.lineCode ? [leg.lineCode] : [],
+    );
+    return [...new Set(lineCodes)].slice(0, 4);
+  }, [activeJourney]);
+  const liveIettQuery = useGetIettLiveVehicles(
+    { lineCodes: selectedIettLineCodes.join(',') },
+    {
+      query: {
+        enabled: preferences.showIettLiveLocations && selectedIettLineCodes.length > 0,
+        refetchInterval: 15_000,
+        staleTime: 10_000,
+        retry: 1,
+      },
+    },
+  );
+  const liveIettVehicles: IettLiveVehicle[] = preferences.showIettLiveLocations
+    ? liveIettQuery.data?.vehicles ?? []
+    : [];
+  const liveIettUnavailable = liveIettQuery.isError
+    || (liveIettQuery.data?.unavailableLineCodes.length ?? 0) > 0;
   const hasRoadGeometry = activeJourney?.legs.some(
     (leg) => leg.type === 'transit' && leg.mode !== 'metrobus' && leg.geometryStatus === 'routed',
   ) ?? false;
@@ -465,6 +541,7 @@ function PlannerScreen({
         currentLocation={currentLocation}
         journeys={journeys}
         selectedIndex={selected ?? -1}
+        liveIettVehicles={liveIettVehicles}
         mapOnly={mapOnly}
         onMapPress={() => setMapOnly((current) => !current)}
       />
@@ -691,6 +768,11 @@ function PlannerScreen({
                 Metrobüs durakları sırayla düz çizgiyle bağlandı.
               </Text>
             )}
+            {preferences.showIettLiveLocations && selectedIettLineCodes.length > 0 && liveIettUnavailable && (
+              <Text testID="live-iett-status" style={[styles.mapHintStatus, { color: colors.destructive }]} numberOfLines={1}>
+                İETT canlı konumu geçici olarak alınamadı.
+              </Text>
+            )}
           </View>
         </View>
       )}
@@ -699,7 +781,7 @@ function PlannerScreen({
         preferences={preferences}
         onClose={() => setSettingsOpen(false)}
         onToggle={(key) => {
-          model.setSelected(null);
+          if (key !== 'showIettLiveLocations') model.setSelected(null);
           onTogglePreference(key);
         }}
       />
@@ -1042,6 +1124,8 @@ const styles = StyleSheet.create({
   preferenceIcon: { width: 42, height: 42, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
   iettMark: { alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 1 },
   iettMarkText: { fontSize: 8, fontFamily: 'BricolageGrotesque_800ExtraBold' },
+  liveLocationIcon: { width: 28, height: 28, alignItems: 'center', justifyContent: 'center' },
+  liveLocationPin: { position: 'absolute', right: -3, top: -2, width: 14, height: 14, borderRadius: 7, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: '#fff' },
   preferenceCopy: { flex: 1, minWidth: 0, marginLeft: 10 },
   preferenceTitle: { fontSize: 14, fontFamily: 'BricolageGrotesque_700Bold' },
   preferenceSubtitle: { marginTop: 2, fontSize: 10, lineHeight: 14 },

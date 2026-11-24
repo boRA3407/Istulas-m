@@ -4,7 +4,7 @@
  * Api
  * İstanbul toplu taşıma (İETT otobüs ve metrobüs, Metro İstanbul metro/tramvay/füniküler/teleferik,
  * Şehir Hatları vapurları) durak, hat ve planlanan sefer saatleri API'si.
- * Veri kaynakları `GET /meta` içinde listelenir. Canlı araç konumu içermez.
+ * Planlı tarife kaynakları `GET /meta` içinde listelenir; canlı İETT araç konumları ayrı uç noktadan alınır.
  * Saatler Europe/Istanbul (UTC+03:00) saatindedir.
  *
  * OpenAPI spec version: 0.1.0
@@ -413,6 +413,26 @@ export interface JourneyCoordinate {
   longitude: number;
 }
 
+export interface IettLiveVehicle {
+  lineCode: string;
+  /** Araç takip ekranındaki filo numarası */
+  vehicleCode: string;
+  direction: string;
+  latitude: number;
+  longitude: number;
+  /** İETT kaynağındaki son konum zamanı */
+  observedAt: string;
+  /** @nullable */
+  nearbyStopCode: string | null;
+}
+
+export interface IettLiveVehicleList {
+  vehicles: IettLiveVehicle[];
+  receivedAt: string;
+  /** Canlı verisi geçici olarak alınamayan hatlar */
+  unavailableLineCodes: string[];
+}
+
 export type JourneyLegType = typeof JourneyLegType[keyof typeof JourneyLegType];
 
 
@@ -748,5 +768,14 @@ includeMetro?: boolean;
  * Metrobüs dışındaki İETT otobüs hatlarını dahil et
  */
 includeBus?: boolean;
+};
+
+export type GetIettLiveVehiclesParams = {
+/**
+ * Seçili güzergâhtaki en fazla dört İETT otobüs hattı (ör. `15B,14B`)
+ * @minLength 1
+ * @maxLength 100
+ */
+lineCodes: string;
 };
 

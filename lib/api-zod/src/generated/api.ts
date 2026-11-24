@@ -4,7 +4,7 @@
  * Api
  * İstanbul toplu taşıma (İETT otobüs ve metrobüs, Metro İstanbul metro/tramvay/füniküler/teleferik,
  * Şehir Hatları vapurları) durak, hat ve planlanan sefer saatleri API'si.
- * Veri kaynakları `GET /meta` içinde listelenir. Canlı araç konumu içermez.
+ * Planlı tarife kaynakları `GET /meta` içinde listelenir; canlı İETT araç konumları ayrı uç noktadan alınır.
  * Saatler Europe/Istanbul (UTC+03:00) saatindedir.
  *
  * OpenAPI spec version: 0.1.0
@@ -593,6 +593,34 @@ export const PlanJourneyResponse = zod.object({
   "geometryStatus": zod.enum(['routed', 'stops', 'not_applicable']).describe('Yol geometrisinin kaynağı; stops, yönlendirme bulunamadığında durakları birleştiren yedektir')
 }).describe('Yürüyüş (`walk`) ya da tek bir araçla yolculuk (`transit`)'))
 })).max(planJourneyResponseJourneysMax)
+})
+
+
+/**
+ * İBB'nin İETT araç takip servisini kullanarak yalnızca seçili güzergâhta bulunan en fazla dört
+ * otobüs hattının güncel araç konumlarını döndürür. Hat kodları virgülle ayrılır.
+ * @summary Seçili İETT hatlarındaki canlı araç konumları
+ */
+export const getIettLiveVehiclesQueryLineCodesMax = 100;
+
+
+
+export const GetIettLiveVehiclesQueryParams = zod.object({
+  "lineCodes": zod.coerce.string().min(1).max(getIettLiveVehiclesQueryLineCodesMax).describe('Seçili güzergâhtaki en fazla dört İETT otobüs hattı (ör. `15B,14B`)')
+})
+
+export const GetIettLiveVehiclesResponse = zod.object({
+  "vehicles": zod.array(zod.object({
+  "lineCode": zod.string(),
+  "vehicleCode": zod.string().describe('Araç takip ekranındaki filo numarası'),
+  "direction": zod.string(),
+  "latitude": zod.number(),
+  "longitude": zod.number(),
+  "observedAt": zod.coerce.date().describe('İETT kaynağındaki son konum zamanı'),
+  "nearbyStopCode": zod.string().nullable()
+})),
+  "receivedAt": zod.coerce.date(),
+  "unavailableLineCodes": zod.array(zod.string()).describe('Canlı verisi geçici olarak alınamayan hatlar')
 })
 
 

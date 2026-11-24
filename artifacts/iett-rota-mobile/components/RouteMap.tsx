@@ -2,7 +2,7 @@ import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import MapView, { Marker, Polyline, UrlTile, type LatLng } from 'react-native-maps';
 import { Ionicons } from '@expo/vector-icons';
-import type { Journey, Place } from '@workspace/api-client-react';
+import type { IettLiveVehicle, Journey, JourneyLeg, Place } from '@workspace/api-client-react';
 import { MODE_INFO } from '@/constants/modes';
 import { useColors } from '@/hooks/useColors';
 
@@ -21,6 +21,52 @@ function segmentMidpoint(coordinates: LatLng[]): LatLng | null {
     latitude: (before.latitude + after.latitude) / 2,
     longitude: (before.longitude + after.longitude) / 2,
   };
+}
+
+function distanceToPolylineMeters(
+  point: { latitude: number; longitude: number },
+  coordinates: Array<{ latitude: number; longitude: number }>,
+): number {
+  if (coordinates.length === 0) return Number.POSITIVE_INFINITY;
+  const latitudeScale = 111_320;
+  const longitudeScale = latitudeScale * Math.cos(point.latitude * Math.PI / 180);
+  let nearest = Number.POSITIVE_INFINITY;
+
+  for (let index = 0; index < coordinates.length; index += 1) {
+    const start = coordinates[index];
+    if (!start) continue;
+    const startX = (start.longitude - point.longitude) * longitudeScale;
+    const startY = (start.latitude - point.latitude) * latitudeScale;
+    const next = coordinates[index + 1];
+    if (!next) {
+      nearest = Math.min(nearest, Math.hypot(startX, startY));
+      continue;
+    }
+    const endX = (next.longitude - point.longitude) * longitudeScale;
+    const endY = (next.latitude - point.latitude) * latitudeScale;
+    const dx = endX - startX;
+    const dy = endY - startY;
+    const segmentLengthSquared = dx * dx + dy * dy;
+    const progress = segmentLengthSquared === 0
+      ? 0
+      : Math.max(0, Math.min(1, -(startX * dx + startY * dy) / segmentLengthSquared));
+    nearest = Math.min(nearest, Math.hypot(startX + progress * dx, startY + progress * dy));
+  }
+
+  return nearest;
+}
+
+function isNearSelectedBusSection(vehicle: IettLiveVehicle, leg: JourneyLeg): boolean {
+  if (
+    vehicle.nearbyStopCode
+    && leg.path.some((point) => point.code === vehicle.nearbyStopCode)
+  ) {
+    return true;
+  }
+  const coordinates = leg.roadGeometry?.length
+    ? leg.roadGeometry
+    : leg.path.map(({ latitude, longitude }) => ({ latitude, longitude }));
+  return distanceToPolylineMeters(vehicle, coordinates) <= 800;
 }
 
 function mapPointsForLeg(leg: Journey['legs'][number]) {
@@ -44,6 +90,7 @@ export function RouteMap({
   currentLocation,
   journeys,
   selectedIndex,
+  liveIettVehicles,
   mapOnly,
   onMapPress,
 }: {
@@ -52,6 +99,7 @@ export function RouteMap({
   currentLocation: { latitude: number; longitude: number } | null;
   journeys: Journey[];
   selectedIndex: number;
+  liveIettVehicles: IettLiveVehicle[];
   mapOnly: boolean;
   onMapPress: () => void;
 }) {
@@ -61,6 +109,16 @@ export function RouteMap({
   const [mounted, setMounted] = useState(false);
   const { height } = useWindowDimensions();
   const selected = journeys[selectedIndex] ?? null;
+  const liveBusLegs = selected?.legs.filter(
+    (leg): leg is JourneyLeg & { type: 'transit'; mode: 'bus' } =>
+      leg.type === 'transit' && leg.mode === 'bus' && !!leg.lineCode,
+  ) ?? [];
+  const selectedLiveVehicles = liveIettVehicles.filter((vehicle) =>
+    liveBusLegs.some((leg) =>
+      leg.lineCode?.trim().toLocaleUpperCase('tr-TR') === vehicle.lineCode.trim().toLocaleUpperCase('tr-TR')
+      && isNearSelectedBusSection(vehicle, leg),
+    ),
+  );
   const routePoints = useMemo<LatLng[]>(
     () => selected?.legs.flatMap((leg) => {
       const points = mapPointsForLeg(leg);
@@ -222,6 +280,30 @@ export function RouteMap({
             </Fragment>
           );
         })}
+        {selectedLiveVehicles.map((vehicle) => {
+          const updatedAt = new Date(vehicle.observedAt);
+          const timeLabel = Number.isNaN(updatedAt.getTime())
+            ? 'güncel konum'
+            : updatedAt.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
+          return (
+            <Marker
+              key={`iett-live-${vehicle.lineCode}-${vehicle.vehicleCode}`}
+              coordinate={{ latitude: vehicle.latitude, longitude: vehicle.longitude }}
+              title={`İETT ${vehicle.lineCode} · ${vehicle.vehicleCode}`}
+              description={`${vehicle.direction || 'Yön bilgisi yok'} · ${timeLabel} itibarıyla`}
+              anchor={{ x: 0.5, y: 0.5 }}
+              tracksViewChanges={false}
+              testID={`marker-iett-live-${vehicle.lineCode}-${vehicle.vehicleCode}`}
+            >
+              <View style={[styles.liveVehicleMarker, { backgroundColor: colors.card, borderColor: colors.primary, shadowColor: colors.foreground }]}>
+                <Ionicons name="bus" size={17} color={colors.primary} />
+                <View style={[styles.liveVehiclePin, { backgroundColor: colors.accent, borderColor: colors.card }]}>
+                  <Ionicons name="location" size={8} color={colors.primaryForeground} />
+                </View>
+              </View>
+            </Marker>
+          );
+        })}
         {from && (
           <Marker
             coordinate={{ latitude: from.latitude, longitude: from.longitude }}
@@ -308,5 +390,28 @@ const styles = StyleSheet.create({
     height: 16,
     borderRadius: 8,
     borderWidth: 3,
+  },
+  liveVehicleMarker: {
+    width: 36,
+    height: 36,
+    borderRadius: 12,
+    borderWidth: 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowOpacity: 0.24,
+    shadowRadius: 5,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 7,
+  },
+  liveVehiclePin: {
+    position: 'absolute',
+    right: -5,
+    top: -5,
+    width: 15,
+    height: 15,
+    borderRadius: 8,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });

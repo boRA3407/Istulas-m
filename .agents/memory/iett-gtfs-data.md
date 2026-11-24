@@ -2,11 +2,12 @@
 name: İETT GTFS data source quirks
 description: Why the API uses an offline GTFS snapshot, and data-format pitfalls found while building it
 ---
-- data.ibb.gov.tr / api.ibb.gov.tr are geo-blocked outside Türkiye; the API reads a prebuilt gzip JSON built by the `build-gtfs` script from a GitHub mirror zip (luna-cant-code/istanbul-gtfs). Do not use the jbb.ghsq.de mirror: its stop_times is truncated.
+- The schedule portal/source is geo-blocked in this environment, so the API reads prebuilt gzip JSON from a GitHub mirror zip (luna-cant-code/istanbul-gtfs). Do not use the jbb.ghsq.de mirror: its stop_times is truncated.
+- The IETT live-position SOAP endpoint `api.ibb.gov.tr/iett/FiloDurum/SeferGerceklesme.asmx` is reachable here. `GetHatOtoKonum_json` returns line-specific vehicle coordinates; its WSDL declares an auth header, but the tested operation succeeded without credentials. Check endpoint-specific availability rather than assuming all İBB APIs are blocked.
 - Only the first and last stop of each trip have times; intermediate times are interpolated and flagged `estimated`.
 - `route_long_name` is double-encoded; some bytes appear as C1 control chars (e.g. U+009E) instead of the cp1252 glyph, so repair must map U+0080–U+009F to their own byte.
 - stop_times references 2 stop_ids missing from stops.txt (about 480 trips lose a timed stop and are skipped).
 - Orval emits colliding `<Op>Params` names (zod path params vs TS query types) for operations with both; resolved by explicit re-export in lib/api-zod/src/index.ts.
 
-**Why:** the sandbox cannot reach İBB, and these quirks cost several debugging rounds.
-**How to apply:** when refreshing the dataset, re-run `build-gtfs` with a new zip and check that no names contain Ã/Ä/Å.
+**Why:** the schedule source and live vehicle service have different availability and authentication behavior.
+**How to apply:** use a mirror for schedule refreshes, but test the line-specific SOAP operation directly for live positions; check for stale timestamps and verify that names contain no Ã/Ä/Å.
