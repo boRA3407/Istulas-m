@@ -1,4 +1,5 @@
 import React, { useEffect } from 'react';
+import { Image, Platform } from 'react-native';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
@@ -18,6 +19,14 @@ import * as SplashScreen from 'expo-splash-screen';
 import { setBaseUrl } from '@workspace/api-client-react';
 
 setBaseUrl(`https://${process.env.EXPO_PUBLIC_DOMAIN}`);
+
+const TRANSIT_IMAGE_ASSETS = [
+  require('../assets/images/metro-istanbul-mark.png'),
+  require('../assets/images/metrobus-mark.png'),
+  require('../assets/images/tram-t1-mark.png'),
+  require('../assets/images/tram-t4-mark.png'),
+  require('../assets/images/tram-t5-mark.png'),
+];
 
 // Prevent the splash screen from auto-hiding before asset loading is complete.
 SplashScreen.preventAutoHideAsync();
@@ -40,6 +49,14 @@ export default function RootLayout() {
     JetBrainsMono_400Regular,
     JetBrainsMono_700Bold,
   });
+
+  useEffect(() => {
+    if (Platform.OS === 'web' || typeof Image.prefetch !== 'function') return;
+    for (const source of TRANSIT_IMAGE_ASSETS) {
+      const uri = Image.resolveAssetSource(source)?.uri;
+      if (uri) void Image.prefetch(uri).catch(() => undefined);
+    }
+  }, []);
 
   useEffect(() => {
     if (fontsLoaded || fontError) {

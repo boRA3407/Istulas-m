@@ -30,6 +30,7 @@ export function TransitModeIcon({
         source={metroMark}
         accessible={false}
         resizeMode="contain"
+        fadeDuration={0}
         style={{ width: size * 0.8, height: size, borderRadius: 3 }}
       />
     );
@@ -37,7 +38,7 @@ export function TransitModeIcon({
 
   if (mode === 'tram' && hasTramLogo(lineCode)) {
     const source = lineCode === 'T1' ? tramT1Mark : lineCode === 'T4' ? tramT4Mark : tramT5Mark;
-    return <Image source={source} accessible={false} resizeMode="contain" style={{ width: size, height: size }} />;
+    return <Image source={source} accessible={false} resizeMode="contain" fadeDuration={0} style={{ width: size, height: size }} />;
   }
 
   if (mode === 'metrobus') {
@@ -46,6 +47,7 @@ export function TransitModeIcon({
         source={metrobusMark}
         accessible={false}
         resizeMode="contain"
+        fadeDuration={0}
         style={{ width: size * 1.2, height: size, borderRadius: 3 }}
       />
     );
