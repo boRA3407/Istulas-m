@@ -339,6 +339,8 @@ export interface Place {
   kind: PlaceKind;
   /** Durak sonuçlarında ulaşım türü, harita yerlerinde null */
   mode: Mode | null;
+  /** Durak sonuçlarında hizmet veren tramvay hat kodları; harita yerlerinde yoktur */
+  lineCodes?: string[];
   latitude: number;
   longitude: number;
 }

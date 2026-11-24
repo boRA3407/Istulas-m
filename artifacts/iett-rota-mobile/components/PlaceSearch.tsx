@@ -16,6 +16,7 @@ import {
 } from '@workspace/api-client-react';
 import { useColors } from '@/hooks/useColors';
 import { MODE_INFO } from '@/constants/modes';
+import { hasTramLogo, TransitModeIcon } from '@/components/TransitModeIcon';
 
 type PlaceSearchProps = {
   label: string;
@@ -171,6 +172,7 @@ export function PlaceSearch({
             >
               {items.map((place) => {
                 const info = place.mode ? MODE_INFO[place.mode] : null;
+                const tramLines = place.mode === 'tram' ? (place.lineCodes ?? []).filter(hasTramLogo).slice(0, 2) : [];
                 return (
                   <Pressable
                     key={place.id}
@@ -183,9 +185,32 @@ export function PlaceSearch({
                       pressed && { backgroundColor: colors.secondary },
                     ]}
                   >
-                    <View style={[styles.resultIcon, { backgroundColor: info?.color ?? colors.primary }]}>
-                      <Ionicons name={info?.icon ?? 'location-outline'} size={17} color={colors.primaryForeground} />
-                    </View>
+                    {tramLines.length > 0 ? (
+                      <View style={styles.resultTramLogos}>
+                        {tramLines.map((lineCode) => (
+                          <TransitModeIcon
+                            key={lineCode}
+                            mode="tram"
+                            lineCode={lineCode}
+                            size={22}
+                            color={info?.color ?? colors.primary}
+                          />
+                        ))}
+                      </View>
+                    ) : (
+                      <View style={[styles.resultIcon, { backgroundColor: info?.color ?? colors.primary }]}>
+                        {info && place.mode ? (
+                          <TransitModeIcon
+                            mode={place.mode}
+                            lineCode={place.lineCodes?.[0]}
+                            size={17}
+                            color={colors.primaryForeground}
+                          />
+                        ) : (
+                          <Ionicons name="location-outline" size={17} color={colors.primaryForeground} />
+                        )}
+                      </View>
+                    )}
                     <View style={styles.resultCopy}>
                       <Text style={[styles.resultName, { color: colors.foreground }]} numberOfLines={1}>
                         {place.name}
@@ -249,6 +274,7 @@ const styles = StyleSheet.create({
   results: { maxHeight: 210 },
   result: { minHeight: 53, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 10, gap: 9, borderBottomWidth: StyleSheet.hairlineWidth },
   resultIcon: { width: 29, height: 29, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
+  resultTramLogos: { minWidth: 29, flexDirection: 'row', alignItems: 'center', gap: 2 },
   resultCopy: { flex: 1, minWidth: 0 },
   resultName: { fontSize: 13, fontFamily: 'BricolageGrotesque_700Bold' },
   resultSub: { fontSize: 11, marginTop: 1 },

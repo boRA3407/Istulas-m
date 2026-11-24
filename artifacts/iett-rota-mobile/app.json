@@ -23,7 +23,7 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "Yakındaki durakları bulmak ve başlangıç noktanızı belirlemek için konumunuz kullanılır."
+          "locationWhenInUsePermission": "Haritada güncel konumunuzu göstermek ve toplu taşıma rotası için başlangıç noktasını belirlemek üzere konum izni kullanılır."
         }
       ]
     ],

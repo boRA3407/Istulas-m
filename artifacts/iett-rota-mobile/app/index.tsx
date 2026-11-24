@@ -28,6 +28,16 @@ import { JourneyCard } from '@/components/JourneyCard';
 import { RouteMap } from '@/components/RouteMap';
 
 type Endpoint = 'from' | 'to';
+type LiveLocation = { latitude: number; longitude: number; accuracy: number | null };
+
+function distanceBetweenLocations(a: LiveLocation, b: LiveLocation) {
+  const radians = Math.PI / 180;
+  const latitudeDelta = (b.latitude - a.latitude) * radians;
+  const longitudeDelta = (b.longitude - a.longitude) * radians;
+  const haversine = Math.sin(latitudeDelta / 2) ** 2
+    + Math.cos(a.latitude * radians) * Math.cos(b.latitude * radians) * Math.sin(longitudeDelta / 2) ** 2;
+  return 6_371_000 * 2 * Math.atan2(Math.sqrt(haversine), Math.sqrt(1 - haversine));
+}
 
 function makeLocationPlace(latitude: number, longitude: number, accuracy: number | null): Place {
   const roundedAccuracy = Math.max(1, Math.round(accuracy ?? 0));
@@ -109,6 +119,7 @@ function PlannerScreen({
   locationError,
   canAskAgain,
   locationPending,
+  currentLocation,
   onManualChange,
 }: {
   model: ReturnType<typeof usePlannerModel>;
@@ -117,6 +128,7 @@ function PlannerScreen({
   locationError: string | null;
   canAskAgain: boolean;
   locationPending: boolean;
+  currentLocation: LiveLocation | null;
   onManualChange: () => void;
 }) {
   const colors = useColors();
@@ -221,6 +233,7 @@ function PlannerScreen({
       <RouteMap
         from={from}
         to={to}
+        currentLocation={currentLocation}
         journeys={journeys}
         selectedIndex={selected ?? -1}
         mapOnly={mapOnly}
@@ -465,9 +478,60 @@ function NativePlanner() {
   const [permission, requestPermission] = Location.useForegroundPermissions();
   const [locating, setLocating] = useState<Record<Endpoint, boolean>>({ from: false, to: false });
   const [locationError, setLocationError] = useState<string | null>(null);
+  const [currentLocation, setCurrentLocation] = useState<LiveLocation | null>(null);
   const [canAskAgain, setCanAskAgain] = useState(true);
   const initialAttempt = useRef(false);
   const manualOriginChange = useRef(false);
+  const originRef = useRef(model.from);
+  const lastRouteLocation = useRef<LiveLocation | null>(null);
+
+  useEffect(() => {
+    originRef.current = model.from;
+  }, [model.from]);
+
+  const acceptPosition = useCallback((position: Location.LocationObject) => {
+    const live: LiveLocation = {
+      latitude: position.coords.latitude,
+      longitude: position.coords.longitude,
+      accuracy: position.coords.accuracy,
+    };
+    setCurrentLocation(live);
+    setLocationError(null);
+
+    if (manualOriginChange.current || originRef.current?.name !== 'Mevcut konum') return;
+    const last = lastRouteLocation.current;
+    if (last && distanceBetweenLocations(last, live) < 50) return;
+
+    const place = makeLocationPlace(live.latitude, live.longitude, live.accuracy);
+    lastRouteLocation.current = live;
+    originRef.current = place;
+    model.setPlace('from', place);
+  }, [model.setPlace]);
+
+  useEffect(() => {
+    if (!permission?.granted) return;
+    let active = true;
+    let subscription: Location.LocationSubscription | null = null;
+
+    void Location.watchPositionAsync(
+      {
+        accuracy: Location.Accuracy.High,
+        distanceInterval: 10,
+        timeInterval: 5_000,
+      },
+      acceptPosition,
+    ).then((nextSubscription) => {
+      if (active) subscription = nextSubscription;
+      else nextSubscription.remove();
+    }).catch(() => {
+      if (active) setLocationError('Canlı konum alınamıyor. Cihazınızın konum ayarlarını kontrol edin.');
+    });
+
+    return () => {
+      active = false;
+      subscription?.remove();
+    };
+  }, [permission?.granted, acceptPosition]);
 
   const locate = useCallback(async (endpoint: Endpoint, initial = false) => {
     setLocationError(null);
@@ -484,12 +548,27 @@ function NativePlanner() {
         return;
       }
       const position = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High });
-      if (initial && (endpoint === 'from' && manualOriginChange.current)) return;
-      model.setPlace(endpoint, makeLocationPlace(
+      if (initial && endpoint === 'from' && manualOriginChange.current) return;
+      const place = makeLocationPlace(
         position.coords.latitude,
         position.coords.longitude,
         position.coords.accuracy,
-      ));
+      );
+      setCurrentLocation({
+        latitude: position.coords.latitude,
+        longitude: position.coords.longitude,
+        accuracy: position.coords.accuracy,
+      });
+      if (endpoint === 'from') {
+        manualOriginChange.current = false;
+        originRef.current = place;
+        lastRouteLocation.current = {
+          latitude: place.latitude,
+          longitude: place.longitude,
+          accuracy: position.coords.accuracy,
+        };
+      }
+      model.setPlace(endpoint, place);
       setLocationError(null);
     } catch {
       setLocationError('Konum alınamadı. Cihazınızın konum ayarlarını kontrol edip tekrar deneyin.');
@@ -512,6 +591,7 @@ function NativePlanner() {
       locationError={locationError}
       canAskAgain={canAskAgain}
       locationPending={locating.from}
+      currentLocation={currentLocation}
       onManualChange={() => { manualOriginChange.current = true; setLocationError(null); }}
     />
   );
@@ -521,8 +601,44 @@ function WebPlanner() {
   const model = usePlannerModel();
   const [locating, setLocating] = useState<Record<Endpoint, boolean>>({ from: false, to: false });
   const [locationError, setLocationError] = useState<string | null>(null);
+  const [currentLocation, setCurrentLocation] = useState<LiveLocation | null>(null);
   const initialAttempt = useRef(false);
   const manualOriginChange = useRef(false);
+  const originRef = useRef(model.from);
+  const lastRouteLocation = useRef<LiveLocation | null>(null);
+
+  useEffect(() => {
+    originRef.current = model.from;
+  }, [model.from]);
+
+  const acceptPosition = useCallback((position: GeolocationPosition) => {
+    const live: LiveLocation = {
+      latitude: position.coords.latitude,
+      longitude: position.coords.longitude,
+      accuracy: position.coords.accuracy,
+    };
+    setCurrentLocation(live);
+    setLocationError(null);
+
+    if (manualOriginChange.current || originRef.current?.name !== 'Mevcut konum') return;
+    const last = lastRouteLocation.current;
+    if (last && distanceBetweenLocations(last, live) < 50) return;
+
+    const place = makeLocationPlace(live.latitude, live.longitude, live.accuracy);
+    lastRouteLocation.current = live;
+    originRef.current = place;
+    model.setPlace('from', place);
+  }, [model.setPlace]);
+
+  useEffect(() => {
+    if (typeof navigator === 'undefined' || !navigator.geolocation) return;
+    const watchId = navigator.geolocation.watchPosition(
+      acceptPosition,
+      undefined,
+      { enableHighAccuracy: true, timeout: 12_000, maximumAge: 5_000 },
+    );
+    return () => navigator.geolocation.clearWatch(watchId);
+  }, [acceptPosition]);
 
   const locate = useCallback((endpoint: Endpoint, initial = false) => {
     setLocationError(null);
@@ -537,11 +653,26 @@ function WebPlanner() {
           setLocating((current) => ({ ...current, [endpoint]: false }));
           return;
         }
-        model.setPlace(endpoint, makeLocationPlace(
+        const place = makeLocationPlace(
           position.coords.latitude,
           position.coords.longitude,
           position.coords.accuracy,
-        ));
+        );
+        setCurrentLocation({
+          latitude: position.coords.latitude,
+          longitude: position.coords.longitude,
+          accuracy: position.coords.accuracy,
+        });
+        if (endpoint === 'from') {
+          manualOriginChange.current = false;
+          originRef.current = place;
+          lastRouteLocation.current = {
+            latitude: place.latitude,
+            longitude: place.longitude,
+            accuracy: position.coords.accuracy,
+          };
+        }
+        model.setPlace(endpoint, place);
         setLocationError(null);
         setLocating((current) => ({ ...current, [endpoint]: false }));
       },
@@ -573,6 +704,7 @@ function WebPlanner() {
       locationError={locationError}
       canAskAgain
       locationPending={locating.from}
+      currentLocation={currentLocation}
       onManualChange={() => { manualOriginChange.current = true; setLocationError(null); }}
     />
   );

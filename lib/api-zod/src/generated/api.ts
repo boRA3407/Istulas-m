@@ -448,6 +448,7 @@ export const SearchPlacesResponse = zod.object({
   "subtitle": zod.string().nullable().describe('Semt/ilçe gibi ek bilgi'),
   "kind": zod.enum(['place', 'stop']),
   "mode": zod.union([zod.enum(['bus', 'metrobus', 'metro', 'tram', 'funicular', 'cablecar', 'ferry']).describe('Ulaşım türü (otobüs, metrobüs, metro, tramvay, füniküler, teleferik, vapur)'),zod.null()]).describe('Durak sonuçlarında ulaşım türü, harita yerlerinde null'),
+  "lineCodes": zod.array(zod.string()).optional().describe('Durak sonuçlarında hizmet veren tramvay hat kodları; harita yerlerinde yoktur'),
   "latitude": zod.number(),
   "longitude": zod.number()
 })),

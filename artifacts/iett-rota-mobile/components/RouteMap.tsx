@@ -24,6 +24,9 @@ function segmentMidpoint(coordinates: LatLng[]): LatLng | null {
 }
 
 function mapPointsForLeg(leg: Journey['legs'][number]) {
+  if (leg.type === 'walk') {
+    return leg.geometryStatus === 'routed' && leg.roadGeometry?.length ? leg.roadGeometry : [];
+  }
   if (leg.type === 'transit' && leg.mode === 'metrobus') return leg.path;
   return leg.roadGeometry?.length ? leg.roadGeometry : leg.path;
 }
@@ -38,6 +41,7 @@ const ISTANBUL_REGION = {
 export function RouteMap({
   from,
   to,
+  currentLocation,
   journeys,
   selectedIndex,
   mapOnly,
@@ -45,6 +49,7 @@ export function RouteMap({
 }: {
   from: Place | null;
   to: Place | null;
+  currentLocation: { latitude: number; longitude: number } | null;
   journeys: Journey[];
   selectedIndex: number;
   mapOnly: boolean;
@@ -118,6 +123,7 @@ export function RouteMap({
         initialRegion={ISTANBUL_REGION}
         mapType={Platform.OS === 'android' ? 'none' : 'standard'}
         rotateEnabled={false}
+        showsUserLocation={false}
         onMapReady={() => setReady(true)}
         onPress={onMapPress}
         testID="map-view"
@@ -157,7 +163,7 @@ export function RouteMap({
               {leg.type === 'walk' && walkLabelPoint && (
                 <Marker
                   coordinate={walkLabelPoint}
-                  title={`${walkKind}: yaklaşık ${formatDistance(leg.meters)}`}
+                  title={`${walkKind}: ${formatDistance(leg.meters)} yaya yolu`}
                   description={`${leg.durationMinutes} dakika · ${leg.from.name} → ${leg.to.name}`}
                   anchor={{ x: 0.5, y: 0.5 }}
                   onPress={() => undefined}
@@ -234,6 +240,20 @@ export function RouteMap({
             testID="marker-to"
           />
         )}
+        {currentLocation && (
+          <Marker
+            coordinate={currentLocation}
+            title="Mevcut konum"
+            description="Konumunuz canlı olarak güncelleniyor"
+            anchor={{ x: 0.5, y: 0.5 }}
+            tracksViewChanges={false}
+            testID="marker-current-location"
+          >
+            <View style={[styles.currentLocationHalo, { backgroundColor: `${colors.primary}30` }]}>
+              <View style={[styles.currentLocationDot, { backgroundColor: colors.primary, borderColor: colors.card }]} />
+            </View>
+          </Marker>
+        )}
       </MapView>
     </View>
   );
@@ -276,4 +296,17 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
   },
   transferBadgeText: { fontSize: 9, fontFamily: 'BricolageGrotesque_800ExtraBold' },
+  currentLocationHalo: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  currentLocationDot: {
+    width: 16,
+    height: 16,
+    borderRadius: 8,
+    borderWidth: 3,
+  },
 });

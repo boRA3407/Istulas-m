@@ -8,6 +8,7 @@ export interface PlaceItem {
   subtitle: string | null;
   kind: "place" | "stop";
   mode: Mode | null;
+  lineCodes?: string[];
   latitude: number;
   longitude: number;
 }
@@ -33,11 +34,19 @@ function rankOf(folded: string, query: string): number | null {
 
 const STATION_MODES: ReadonlySet<Mode> = new Set(["metro", "tram", "funicular", "cablecar", "ferry", "metrobus"]);
 
-function searchStops(query: string, limit: number): PlaceItem[] {
+const MODE_SEARCH_TERMS: Readonly<Record<string, Mode>> = {
+  metro: "metro",
+  metrobus: "metrobus",
+  tramvay: "tram",
+};
+
+function searchStops(query: string, limit: number, modeFilter?: Mode): PlaceItem[] {
   const ds = loadDataset();
   const hits: Array<{ stop: Stop; rank: number }> = [];
   for (const stop of ds.stops) {
-    const rank = rankOf(stop.folded, query);
+    const rank = modeFilter
+      ? stop.mode === modeFilter ? 0 : null
+      : rankOf(stop.folded, query);
     if (rank !== null) hits.push({ stop, rank });
   }
   // Aynı derecede metro/vapur/metrobüs durakları otobüs duraklarından önce gelir (ds.stops ada göre sıralı, sıralama kararlı).
@@ -59,6 +68,17 @@ function searchStops(query: string, limit: number): PlaceItem[] {
       subtitle: null,
       kind: "stop",
       mode: stop.mode,
+      ...(stop.mode === "tram"
+        ? {
+            lineCodes: [
+              ...new Set(
+                (ds.occurrences.get(stop.index) ?? [])
+                  .filter(({ route }) => route.mode === "tram")
+                  .map(({ route }) => route.line),
+              ),
+            ],
+          }
+        : {}),
       latitude: stop.latitude,
       longitude: stop.longitude,
     });
@@ -188,7 +208,7 @@ export async function searchPlaces(rawQuery: string, limit: number, includePlace
   const folded = foldTr(rawQuery);
   if (folded.length < MIN_QUERY_LENGTH) return { items: [], warning: null };
 
-  const stops = searchStops(folded, limit);
+  const stops = searchStops(folded, limit, MODE_SEARCH_TERMS[folded]);
   let places: PlaceItem[] = [];
   let warning: string | null = null;
   if (includePlaces && folded.length >= ONLINE_MIN_QUERY_LENGTH) {

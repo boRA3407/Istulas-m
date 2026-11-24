@@ -1159,6 +1159,11 @@ components:
             - $ref: "#/components/schemas/Mode"
             - type: "null"
           description: Durak sonuçlarında ulaşım türü, harita yerlerinde null
+        lineCodes:
+          type: array
+          items:
+            type: string
+          description: Durak sonuçlarında hizmet veren tramvay hat kodları; harita yerlerinde yoktur
         latitude:
           type: number
         longitude:

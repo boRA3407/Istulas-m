@@ -5,6 +5,7 @@ const DEFAULT_BOUNDS = { west: 28.84, south: 40.94, east: 29.1, north: 41.12 };
 export function RouteMap({
   from,
   to,
+  currentLocation,
   journeys,
   selectedIndex,
   mapOnly,
@@ -12,6 +13,7 @@ export function RouteMap({
 }: {
   from: Place | null;
   to: Place | null;
+  currentLocation: { latitude: number; longitude: number } | null;
   journeys: Journey[];
   selectedIndex: number;
   mapOnly: boolean;
@@ -21,6 +23,7 @@ export function RouteMap({
   const points = [
     ...(from ? [{ latitude: from.latitude, longitude: from.longitude }] : []),
     ...(to ? [{ latitude: to.latitude, longitude: to.longitude }] : []),
+    ...(currentLocation ? [currentLocation] : []),
     ...(selected?.legs.flatMap((leg) => (
       leg.type === 'transit' && leg.mode === 'metrobus'
         ? leg.path
@@ -36,7 +39,7 @@ export function RouteMap({
         north: Math.max(...points.map((point) => point.latitude)) + padding * 0.72,
       }
     : DEFAULT_BOUNDS;
-  const marker = from ?? to;
+  const marker = currentLocation ?? from ?? to;
   const params = new URLSearchParams({
     bbox: `${bounds.west},${bounds.south},${bounds.east},${bounds.north}`,
     layer: 'mapnik',

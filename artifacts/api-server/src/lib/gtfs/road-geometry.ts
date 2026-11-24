@@ -1,7 +1,8 @@
 import type { GeometryStatus, JourneyCoordinate, JourneyLeg, JourneyResult } from "./journey";
 
-type RouterProfile = "routed-car";
-type GeometryCacheEntry = { expiresAt: number; coordinates: JourneyCoordinate[] | null };
+type RouterProfile = "routed-car" | "routed-foot";
+type RoutedGeometry = { coordinates: JourneyCoordinate[]; distanceMeters: number };
+type GeometryCacheEntry = { expiresAt: number; geometry: RoutedGeometry | null };
 
 const CACHE_MAX = 500;
 const CACHE_TTL_MS = 30 * 24 * 60 * 60_000;
@@ -11,7 +12,7 @@ const MIN_REQUEST_INTERVAL_MS = 1_000;
 const MAX_WAYPOINTS_PER_REQUEST = 25;
 
 const geometryCache = new Map<string, GeometryCacheEntry>();
-const inflight = new Map<string, Promise<JourneyCoordinate[] | null>>();
+const inflight = new Map<string, Promise<RoutedGeometry | null>>();
 let routerQueue: Promise<unknown> = Promise.resolve();
 let lastRouterRequestAt = 0;
 
@@ -24,15 +25,15 @@ function coordinateKey(points: JourneyCoordinate[]) {
   return points.map((point) => `${point.latitude.toFixed(6)},${point.longitude.toFixed(6)}`).join(";");
 }
 
-function remember(key: string, coordinates: JourneyCoordinate[] | null) {
+function remember(key: string, geometry: RoutedGeometry | null) {
   while (geometryCache.size >= CACHE_MAX) {
     const oldest = geometryCache.keys().next().value;
     if (oldest === undefined) break;
     geometryCache.delete(oldest);
   }
   geometryCache.set(key, {
-    expiresAt: Date.now() + (coordinates ? CACHE_TTL_MS : FAILURE_TTL_MS),
-    coordinates,
+    expiresAt: Date.now() + (geometry ? CACHE_TTL_MS : FAILURE_TTL_MS),
+    geometry,
   });
 }
 
@@ -47,7 +48,7 @@ function queueRouterRequest<T>(request: () => Promise<T>): Promise<T> {
   return run;
 }
 
-async function routeChunk(profile: RouterProfile, points: JourneyCoordinate[]): Promise<JourneyCoordinate[]> {
+async function routeChunk(profile: RouterProfile, points: JourneyCoordinate[]): Promise<RoutedGeometry> {
   const coordinates = points.map((point) => `${point.longitude},${point.latitude}`).join(";");
   const url = `https://routing.openstreetmap.de/${profile}/route/v1/driving/${coordinates}?overview=full&geometries=geojson&steps=false&alternatives=true`;
   return queueRouterRequest(async () => {
@@ -64,6 +65,7 @@ async function routeChunk(profile: RouterProfile, points: JourneyCoordinate[]): 
       Number.isFinite(route.distance) && Array.isArray(route.geometry?.coordinates))
       .sort((left, right) => left.distance! - right.distance!)[0];
     const rawCoordinates = shortestRoute?.geometry?.coordinates;
+    const distanceMeters = shortestRoute?.distance;
     if (data.code !== "Ok" || !Array.isArray(rawCoordinates)) {
       throw new Error(`OSM routing returned ${data.code ?? "no geometry"}`);
     }
@@ -75,12 +77,14 @@ async function routeChunk(profile: RouterProfile, points: JourneyCoordinate[]): 
       if (latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180) return [];
       return [{ latitude, longitude }];
     });
-    if (result.length < 2) throw new Error("OSM routing returned too few coordinates");
-    return result;
+    if (result.length < 2 || typeof distanceMeters !== "number" || !Number.isFinite(distanceMeters)) {
+      throw new Error("OSM routing returned incomplete geometry");
+    }
+    return { coordinates: result, distanceMeters };
   });
 }
 
-async function routeOrderedStops(profile: RouterProfile, points: JourneyCoordinate[]): Promise<JourneyCoordinate[] | null> {
+async function routeOrderedStops(profile: RouterProfile, points: JourneyCoordinate[]): Promise<RoutedGeometry | null> {
   const uniquePoints = points.filter((point, index) => {
     if (!Number.isFinite(point.latitude) || !Number.isFinite(point.longitude)) return false;
     if (index === 0) return true;
@@ -91,27 +95,29 @@ async function routeOrderedStops(profile: RouterProfile, points: JourneyCoordina
   if (uniquePoints.length < 2) return null;
 
   const combined: JourneyCoordinate[] = [];
+  let distanceMeters = 0;
   for (let start = 0; start < uniquePoints.length - 1; start += MAX_WAYPOINTS_PER_REQUEST - 1) {
     const chunk = uniquePoints.slice(start, start + MAX_WAYPOINTS_PER_REQUEST);
     const routed = await routeChunk(profile, chunk);
-    combined.push(...(combined.length ? routed.slice(1) : routed));
+    combined.push(...(combined.length ? routed.coordinates.slice(1) : routed.coordinates));
+    distanceMeters += routed.distanceMeters;
   }
-  return combined.length >= 2 ? combined : null;
+  return combined.length >= 2 ? { coordinates: combined, distanceMeters } : null;
 }
 
-function getRoadGeometry(profile: RouterProfile, points: JourneyCoordinate[]): Promise<JourneyCoordinate[] | null> {
+function getRoadGeometry(profile: RouterProfile, points: JourneyCoordinate[]): Promise<RoutedGeometry | null> {
   const key = `${profile}:${coordinateKey(points)}`;
   const cached = geometryCache.get(key);
-  if (cached && cached.expiresAt > Date.now()) return Promise.resolve(cached.coordinates);
+  if (cached && cached.expiresAt > Date.now()) return Promise.resolve(cached.geometry);
   if (cached) geometryCache.delete(key);
 
   const pending = inflight.get(key);
   if (pending) return pending;
 
   const request = routeOrderedStops(profile, points)
-    .then((coordinates) => {
-      remember(key, coordinates);
-      return coordinates;
+    .then((geometry) => {
+      remember(key, geometry);
+      return geometry;
     })
     .catch(() => {
       // Briefly cache failures to avoid repeatedly hitting a public router that is unavailable.
@@ -123,30 +129,111 @@ function getRoadGeometry(profile: RouterProfile, points: JourneyCoordinate[]): P
   return request;
 }
 
+function nextTransitLeg(legs: JourneyLeg[], startIndex: number): JourneyLeg | undefined {
+  return legs.slice(startIndex + 1).find((leg) => leg.type === "transit");
+}
+
+function refreshWalkTiming(result: JourneyResult["journeys"][number]): boolean {
+  const originalDepartureMs = result.departureMs;
+  let previousEndMs: number | null = null;
+  let walkMeters = 0;
+  let missedConnection = false;
+  const timeline: Array<{
+    leg: JourneyLeg;
+    startMs?: number;
+    endMs?: number;
+    waitMinutes?: number;
+  }> = [];
+
+  for (let index = 0; index < result.legs.length; index++) {
+    const leg = result.legs[index]!;
+    if (leg.type === "walk") {
+      const meters = leg.meters ?? 0;
+      walkMeters += meters;
+      if (leg.geometryStatus !== "routed") {
+        previousEndMs = leg.endMs;
+        continue;
+      }
+
+      const durationMs = Math.max(60_000, Math.round(meters / 1.3 / 60) * 60_000);
+      const nextTransit = nextTransitLeg(result.legs, index);
+      const startMs: number = previousEndMs === null
+        ? Math.max(originalDepartureMs, (nextTransit?.startMs ?? originalDepartureMs) - durationMs)
+        : previousEndMs;
+      const endMs: number = startMs + durationMs;
+
+      if (nextTransit && endMs > nextTransit.startMs) missedConnection = true;
+      timeline.push({ leg, startMs, endMs });
+      previousEndMs = endMs;
+      continue;
+    }
+
+    if (previousEndMs !== null) {
+      if (previousEndMs > leg.startMs) missedConnection = true;
+      timeline.push({ leg, waitMinutes: Math.max(0, Math.round((leg.startMs - previousEndMs) / 60_000)) });
+    }
+    previousEndMs = leg.endMs;
+  }
+
+  result.walkMeters = Math.round(walkMeters);
+  if (missedConnection) {
+    return false;
+  }
+
+  for (const update of timeline) {
+    if (update.startMs !== undefined) update.leg.startMs = update.startMs;
+    if (update.endMs !== undefined) update.leg.endMs = update.endMs;
+    if (update.waitMinutes !== undefined) update.leg.waitMinutes = update.waitMinutes;
+    if (update.leg.type === "walk" && update.leg.geometryStatus === "routed") update.leg.estimated = false;
+  }
+  result.departureMs = result.legs[0]?.startMs ?? result.departureMs;
+  result.arrivalMs = result.legs[result.legs.length - 1]?.endMs ?? result.arrivalMs;
+  return true;
+}
+
 export async function addRoadGeometry(result: JourneyResult): Promise<void> {
-  const pending: Array<{ leg: JourneyLeg; geometry: Promise<JourneyCoordinate[] | null> }> = [];
+  const pending: Array<{ leg: JourneyLeg; geometry: Promise<RoutedGeometry | null> }> = [];
 
   for (const journey of result.journeys) {
     for (const leg of journey.legs) {
-      const profile = leg.type === "transit" ? profileForMode(leg.mode) : null;
-      if (!profile || leg.path.length < 2) {
+      const profile = leg.type === "walk"
+        ? "routed-foot"
+        : leg.type === "transit" ? profileForMode(leg.mode) : null;
+      const points = leg.type === "walk"
+        ? [leg.from, leg.to]
+        : leg.path;
+      if (!profile || points.length < 2) {
         leg.roadGeometry = null;
-        leg.geometryStatus = "not_applicable" satisfies GeometryStatus;
+        if (leg.type === "transit") {
+          leg.geometryStatus = "not_applicable" satisfies GeometryStatus;
+        }
         continue;
       }
 
       leg.roadGeometry = null;
-      leg.geometryStatus = "stops";
-      const points = leg.path.map(({ latitude, longitude }) => ({ latitude, longitude }));
-      pending.push({ leg, geometry: getRoadGeometry(profile, points) });
+      if (leg.type === "transit") leg.geometryStatus = "stops";
+      pending.push({
+        leg,
+        geometry: getRoadGeometry(profile, points.map(({ latitude, longitude }) => ({ latitude, longitude }))),
+      });
     }
   }
 
   await Promise.all(pending.map(async ({ leg, geometry }) => {
-    const coordinates = await geometry;
-    if (coordinates && coordinates.length >= 2) {
-      leg.roadGeometry = coordinates;
+    const routed = await geometry;
+    if (routed && routed.coordinates.length >= 2) {
+      leg.roadGeometry = routed.coordinates;
       leg.geometryStatus = "routed";
+      if (leg.type === "walk") {
+        leg.meters = Math.max(1, Math.round(routed.distanceMeters));
+        leg.estimated = false;
+      }
     }
   }));
+
+  const originalCount = result.journeys.length;
+  result.journeys = result.journeys.filter(refreshWalkTiming);
+  if (originalCount > 0 && result.journeys.length === 0) {
+    result.notice = "Bu seçeneklerde yaya güzergâhıyla zamanında yetişilebilen sefer bulunamadı. Başka bir başlangıç noktası veya saat deneyin.";
+  }
 }
