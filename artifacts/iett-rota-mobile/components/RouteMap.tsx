@@ -56,7 +56,22 @@ function distanceToPolylineMeters(
   return nearest;
 }
 
+function normalizeDirection(value: string | null | undefined): string {
+  return (value ?? '')
+    .normalize('NFKD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
+    .replace(/ı/g, 'i')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim()
+    .replace(/\s+/g, ' ');
+}
+
 function isNearSelectedBusSection(vehicle: IettLiveVehicle, leg: JourneyLeg): boolean {
+  const selectedDirection = normalizeDirection(leg.headsign);
+  const vehicleDirection = normalizeDirection(vehicle.direction);
+  if (!selectedDirection || vehicleDirection !== selectedDirection) return false;
+
   if (
     vehicle.nearbyStopCode
     && leg.path.some((point) => point.code === vehicle.nearbyStopCode)
