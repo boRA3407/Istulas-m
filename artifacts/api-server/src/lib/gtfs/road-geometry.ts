@@ -13,7 +13,7 @@ const MIN_REQUEST_INTERVAL_MS = 1_000;
 const MAX_OSRM_WAYPOINTS_PER_REQUEST = 25;
 const MAX_VALHALLA_WAYPOINTS_PER_REQUEST = 10;
 const VALHALLA_ENDPOINT = "https://valhalla1.openstreetmap.de/route";
-const ROUTING_VERSION = "major-roads-v1";
+const ROUTING_VERSION = "distance-major-roads-v2";
 
 const geometryCache = new Map<string, GeometryCacheEntry>();
 const inflight = new Map<string, Promise<RoutedGeometry | null>>();
@@ -109,9 +109,12 @@ async function routeWithValhalla(points: JourneyCoordinate[]): Promise<RoutedGeo
       costing: "auto",
       costing_options: {
         auto: {
-          // Prefer higher-class roads while still allowing shorter local access to each stop.
+          // Favor distance while retaining a major-road preference; "shortest" would
+          // disable use_highways. Ignore traffic closure data for these static route lines.
+          use_distance: 1,
           use_highways: 0.85,
           use_tolls: 0.7,
+          ignore_closures: true,
         },
       },
       units: "kilometers",

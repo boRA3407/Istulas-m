@@ -276,9 +276,33 @@ function modeIsEnabled(mode: Mode, params: JourneyParams): boolean {
 function journeySignature(journey: Journey): string {
   const transitLegs = journey.legs.filter((leg) => leg.type === "transit");
   if (transitLegs.length === 0) return "walk-only";
-  return transitLegs
-    .map((leg) => [leg.routeId, leg.from.code ?? leg.from.name, leg.to.code ?? leg.to.name].join(":"))
-    .join(">");
+  const stopKey = (point: JourneyPoint) =>
+    (point.code ?? point.name).trim().replace(/\s+/g, " ").toLocaleUpperCase("tr-TR");
+  const segments: Array<{ mode: string; line: string; from: string; to: string }> = [];
+
+  for (const leg of transitLegs) {
+    const mode = leg.mode ?? "";
+    const previous = segments[segments.length - 1];
+    if (mode === "metrobus" && previous?.mode === "metrobus") {
+      // Metrobus route variants share one corridor; don't present a line-code change
+      // or a split into two Metrobus legs as a separate itinerary.
+      previous.to = stopKey(leg.to);
+      continue;
+    }
+    segments.push({
+      mode,
+      // GTFS has several public Metrobus service patterns on the same corridor.
+      line: mode === "metrobus"
+        ? ""
+        : leg.lineCode?.trim().toLocaleUpperCase("tr-TR") ?? leg.routeName?.trim().toLocaleUpperCase("tr-TR") ?? "",
+      from: stopKey(leg.from),
+      to: stopKey(leg.to),
+    });
+  }
+
+  return segments.map((segment) =>
+    [segment.mode, segment.line, segment.from, segment.to].join(":"),
+  ).join(">");
 }
 
 function enqueueRouteExclusions(
