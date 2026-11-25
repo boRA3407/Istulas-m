@@ -374,7 +374,7 @@ async function main() {
       notes: [
         "Metro, tramvay (T1, T3, T4, T5), füniküler (F1, F4) ve teleferik (TF1, TF2) hatları Metro İstanbul'un yayımladığı istasyon kalkış saatlerinden kurulmuştur.",
         "Çizelge hafta içi, cumartesi ve pazar için ayrı alınmıştır; resmi tatil ve özel günlerde saatler farklı olabilir.",
-        "Marmaray ve T2 (nostaljik tramvay, İETT verisinde) bu kaynağın dışındadır.",
+        "T2 (nostaljik tramvay, İETT verisinde) bu kaynağın dışındadır; Marmaray ayrı bir veri kaynağından yüklenir.",
       ],
     },
     services,

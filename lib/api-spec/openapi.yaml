@@ -5,7 +5,7 @@ info:
   version: 0.1.0
   description: |
     İstanbul toplu taşıma (İETT otobüs ve metrobüs, Metro İstanbul metro/tramvay/füniküler/teleferik,
-    Şehir Hatları vapurları) durak, hat ve planlanan sefer saatleri API'si.
+    Marmaray ve Şehir Hatları vapurları) durak, hat ve planlanan sefer saatleri API'si.
     Planlı tarife kaynakları `GET /meta` içinde listelenir; canlı İETT araç konumları ayrı uç noktadan alınır.
     Saatler Europe/Istanbul (UTC+03:00) saatindedir.
 servers:
@@ -465,7 +465,7 @@ paths:
         ve araçtan inip başka araca binmek için en az 2 dakika ayrılır.
         En fazla 3 farklı güzergâh (varsa) varış saatine göre sıralanır; aynı hat/durak dizilimi ikinci kez gösterilmez.
         Seçenekler karta dokunularak ayrıntılı açılabilir. Her iki nokta 2 km'den yakınsa ve uygunsa yürüyüş
-        seçeneği de eklenir. Aktarmalar yalnızca bu veri setindeki hatlarla yapılır (Marmaray, İDO, Turyol ve Dentur yok).
+        seçeneği de eklenir. Aktarmalar yalnızca bu veri setindeki hatlarla yapılır (İDO, Turyol ve Dentur yok).
       parameters:
         - name: fromLat
           in: query
@@ -547,6 +547,13 @@ paths:
           in: query
           required: false
           description: Metrobüs dışındaki İETT otobüs hatlarını dahil et
+          schema:
+            type: boolean
+            default: true
+        - name: includeMarmaray
+          in: query
+          required: false
+          description: Marmaray hatlarını rota hesabına dahil et
           schema:
             type: boolean
             default: true
@@ -655,8 +662,8 @@ components:
         - error
     Mode:
       type: string
-      enum: [bus, metrobus, metro, tram, funicular, cablecar, ferry]
-      description: Ulaşım türü (otobüs, metrobüs, metro, tramvay, füniküler, teleferik, vapur)
+      enum: [bus, metrobus, metro, tram, funicular, cablecar, ferry, marmaray]
+      description: Ulaşım türü (otobüs, metrobüs, metro, tramvay, füniküler, teleferik, vapur, Marmaray)
     DataSource:
       type: object
       properties:

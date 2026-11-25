@@ -3,7 +3,7 @@
  * Do not edit manually.
  * Api
  * İstanbul toplu taşıma (İETT otobüs ve metrobüs, Metro İstanbul metro/tramvay/füniküler/teleferik,
- * Şehir Hatları vapurları) durak, hat ve planlanan sefer saatleri API'si.
+ * Marmaray ve Şehir Hatları vapurları) durak, hat ve planlanan sefer saatleri API'si.
  * Planlı tarife kaynakları `GET /meta` içinde listelenir; canlı İETT araç konumları ayrı uç noktadan alınır.
  * Saatler Europe/Istanbul (UTC+03:00) saatindedir.
  *
@@ -1320,7 +1320,7 @@ export const getPlanJourneyUrl = (params: PlanJourneyParams,) => {
  * ve araçtan inip başka araca binmek için en az 2 dakika ayrılır.
  * En fazla 3 farklı güzergâh (varsa) varış saatine göre sıralanır; aynı hat/durak dizilimi ikinci kez gösterilmez.
  * Seçenekler karta dokunularak ayrıntılı açılabilir. Her iki nokta 2 km'den yakınsa ve uygunsa yürüyüş
- * seçeneği de eklenir. Aktarmalar yalnızca bu veri setindeki hatlarla yapılır (Marmaray, İDO, Turyol ve Dentur yok).
+ * seçeneği de eklenir. Aktarmalar yalnızca bu veri setindeki hatlarla yapılır (İDO, Turyol ve Dentur yok).
  * @summary İki nokta arası aktarmalı en erken varış güzergâhı
  */
 export const planJourney = async (params: PlanJourneyParams, options?: Parameters<typeof customFetch>[1]): Promise<JourneyPlan> => {

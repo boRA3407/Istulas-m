@@ -7,7 +7,7 @@ import { validationMessage } from "../lib/validation";
 
 const router: IRouter = Router();
 
-const BOOLEAN_QUERY_PARAMS = ["includeMetrobus", "includeMetro", "includeBus"] as const;
+const BOOLEAN_QUERY_PARAMS = ["includeMetrobus", "includeMetro", "includeBus", "includeMarmaray"] as const;
 
 function isBooleanQueryValue(value: unknown): value is boolean | "true" | "false" | undefined {
   return value === undefined || value === true || value === false || value === "true" || value === "false";
@@ -29,6 +29,7 @@ router.get("/journey", async (req, res): Promise<void> => {
     includeMetrobus: parseBooleanQueryValue(req.query.includeMetrobus),
     includeMetro: parseBooleanQueryValue(req.query.includeMetro),
     includeBus: parseBooleanQueryValue(req.query.includeBus),
+    includeMarmaray: parseBooleanQueryValue(req.query.includeMarmaray),
   });
   if (!query.success) {
     res.status(400).json({ error: validationMessage(query.error) });
@@ -46,6 +47,7 @@ router.get("/journey", async (req, res): Promise<void> => {
     includeMetrobus,
     includeMetro,
     includeBus,
+    includeMarmaray,
   } = query.data;
   let atMs = Date.now();
   if (at !== undefined) {
@@ -58,7 +60,7 @@ router.get("/journey", async (req, res): Promise<void> => {
   }
   const from = { name: fromName ?? "Başlangıç", latitude: fromLat, longitude: fromLon };
   const to = { name: toName ?? "Varış", latitude: toLat, longitude: toLon };
-  const result = planJourney(from, to, atMs, { maxTransfers, includeMetrobus, includeMetro, includeBus });
+  const result = planJourney(from, to, atMs, { maxTransfers, includeMetrobus, includeMetro, includeBus, includeMarmaray });
   await addRoadGeometry(result);
   res.json(PlanJourneyResponse.parse(toJourneyResponse(from, to, atMs, result)));
 });

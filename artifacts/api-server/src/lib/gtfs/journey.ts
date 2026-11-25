@@ -22,6 +22,8 @@ const EXPLICIT_INTERCHANGE_LINKS = [
   // M4 ÜNALAN ile Metrobüsün iki yönündeki UZUNÇAYIR peronları.
   ["MET-4", "900031"],
   ["MET-4", "900032"],
+  // M8 BOSTANCI ile Marmaray BOSTANCI; istasyon girişleri 250 m genel sınırının dışında.
+  ["MET-161", "MRM-22"],
 ] as const;
 /** Araçtan inip başka araca binmek için en az süre. */
 const MIN_TRANSFER_MS = 120_000;
@@ -253,6 +255,7 @@ export interface JourneyParams {
   includeMetrobus?: boolean;
   includeMetro?: boolean;
   includeBus?: boolean;
+  includeMarmaray?: boolean;
 }
 
 export interface JourneyResult {
@@ -267,6 +270,7 @@ const NO_JOURNEY_NOTICE = "Üzgünüz size uygun rota bulunamadı.";
 function modeIsEnabled(mode: Mode, params: JourneyParams): boolean {
   if (mode === "bus") return params.includeBus !== false;
   if (mode === "metrobus") return params.includeMetrobus !== false;
+  if (mode === "marmaray") return params.includeMarmaray !== false;
   if (mode === "metro" || mode === "tram" || mode === "funicular" || mode === "cablecar") {
     return params.includeMetro !== false;
   }

@@ -9,6 +9,7 @@
     "build-gtfs": "tsx ./src/build-iett-gtfs.ts",
     "build-metro": "tsx ./src/build-metro.ts",
     "build-m11": "tsx ./src/build-m11.ts",
+    "build-marmaray": "tsx ./src/build-marmaray.ts",
     "build-ferry": "tsx ./src/build-ferry.ts"
   },
   "devDependencies": {

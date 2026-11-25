@@ -3,7 +3,7 @@
  * Do not edit manually.
  * Api
  * İstanbul toplu taşıma (İETT otobüs ve metrobüs, Metro İstanbul metro/tramvay/füniküler/teleferik,
- * Şehir Hatları vapurları) durak, hat ve planlanan sefer saatleri API'si.
+ * Marmaray ve Şehir Hatları vapurları) durak, hat ve planlanan sefer saatleri API'si.
  * Planlı tarife kaynakları `GET /meta` içinde listelenir; canlı İETT araç konumları ayrı uç noktadan alınır.
  * Saatler Europe/Istanbul (UTC+03:00) saatindedir.
  *
@@ -18,7 +18,7 @@ export interface ErrorResponse {
 }
 
 /**
- * Ulaşım türü (otobüs, metrobüs, metro, tramvay, füniküler, teleferik, vapur)
+ * Ulaşım türü (otobüs, metrobüs, metro, tramvay, füniküler, teleferik, vapur, Marmaray)
  */
 export type Mode = typeof Mode[keyof typeof Mode];
 
@@ -31,6 +31,7 @@ export const Mode = {
   funicular: 'funicular',
   cablecar: 'cablecar',
   ferry: 'ferry',
+  marmaray: 'marmaray',
 } as const;
 
 export interface DataSource {
@@ -768,6 +769,10 @@ includeMetro?: boolean;
  * Metrobüs dışındaki İETT otobüs hatlarını dahil et
  */
 includeBus?: boolean;
+/**
+ * Marmaray hatlarını rota hesabına dahil et
+ */
+includeMarmaray?: boolean;
 };
 
 export type GetIettLiveVehiclesParams = {

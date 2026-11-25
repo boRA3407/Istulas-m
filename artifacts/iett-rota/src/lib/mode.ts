@@ -9,6 +9,7 @@ export const MODE_INFO: Record<Mode, { label: string; icon: LucideIcon; color: s
   funicular: { label: 'Füniküler', icon: TrainTrack, color: 'hsl(280 50% 46%)' },
   cablecar: { label: 'Teleferik', icon: CableCar, color: 'hsl(330 62% 46%)' },
   ferry: { label: 'Vapur', icon: Ship, color: 'hsl(190 85% 34%)' },
+  marmaray: { label: 'Marmaray', icon: TrainFront, color: 'hsl(350 70% 42%)' },
 };
 
 /** Durak listesinde ve seçili durak satırında gösterilen kısa açıklama. */

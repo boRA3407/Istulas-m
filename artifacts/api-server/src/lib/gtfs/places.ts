@@ -32,12 +32,13 @@ function rankOf(folded: string, query: string): number | null {
   return null;
 }
 
-const STATION_MODES: ReadonlySet<Mode> = new Set(["metro", "tram", "funicular", "cablecar", "ferry", "metrobus"]);
+const STATION_MODES: ReadonlySet<Mode> = new Set(["metro", "tram", "funicular", "cablecar", "ferry", "metrobus", "marmaray"]);
 
 const MODE_SEARCH_TERMS: Readonly<Record<string, Mode>> = {
   metro: "metro",
   metrobus: "metrobus",
   tramvay: "tram",
+  marmaray: "marmaray",
 };
 
 function searchStops(query: string, limit: number, modeFilter?: Mode): PlaceItem[] {

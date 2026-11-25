@@ -3,7 +3,7 @@
  * Do not edit manually.
  * Api
  * İstanbul toplu taşıma (İETT otobüs ve metrobüs, Metro İstanbul metro/tramvay/füniküler/teleferik,
- * Şehir Hatları vapurları) durak, hat ve planlanan sefer saatleri API'si.
+ * Marmaray ve Şehir Hatları vapurları) durak, hat ve planlanan sefer saatleri API'si.
  * Planlı tarife kaynakları `GET /meta` içinde listelenir; canlı İETT araç konumları ayrı uç noktadan alınır.
  * Saatler Europe/Istanbul (UTC+03:00) saatindedir.
  *
@@ -32,7 +32,7 @@ export const GetDatasetInfoResponse = zod.object({
   "snapshotDate": zod.string().describe('Verinin indirildiği/oluşturulduğu tarih (YYYY-MM-DD)'),
   "validFrom": zod.string().describe('Kaynağın çizelge geçerlilik başlangıcı (YYYY-MM-DD)'),
   "validTo": zod.string().describe('Kaynağın çizelge geçerlilik sonu (YYYY-MM-DD)'),
-  "modes": zod.array(zod.enum(['bus', 'metrobus', 'metro', 'tram', 'funicular', 'cablecar', 'ferry']).describe('Ulaşım türü (otobüs, metrobüs, metro, tramvay, füniküler, teleferik, vapur)')),
+  "modes": zod.array(zod.enum(['bus', 'metrobus', 'metro', 'tram', 'funicular', 'cablecar', 'ferry', 'marmaray']).describe('Ulaşım türü (otobüs, metrobüs, metro, tramvay, füniküler, teleferik, vapur, Marmaray)')),
   "stopCount": zod.int(),
   "lineCount": zod.int(),
   "tripCount": zod.int()
@@ -90,7 +90,7 @@ export const ListStopsResponse = zod.object({
   "direction": zod.string().nullable().describe('Durağın baktığı yön (ör. `KARTAL`); metro istasyonlarında hat adı, iskelelerde `Vapur`'),
   "latitude": zod.number(),
   "longitude": zod.number(),
-  "mode": zod.enum(['bus', 'metrobus', 'metro', 'tram', 'funicular', 'cablecar', 'ferry']).describe('Ulaşım türü (otobüs, metrobüs, metro, tramvay, füniküler, teleferik, vapur)'),
+  "mode": zod.enum(['bus', 'metrobus', 'metro', 'tram', 'funicular', 'cablecar', 'ferry', 'marmaray']).describe('Ulaşım türü (otobüs, metrobüs, metro, tramvay, füniküler, teleferik, vapur, Marmaray)'),
   "distanceMeters": zod.int().nullable().describe('Konum araması yapıldıysa verilen noktaya uzaklık')
 }))
 })
@@ -110,10 +110,10 @@ export const GetStopResponse = zod.object({
   "direction": zod.string().nullable(),
   "latitude": zod.number(),
   "longitude": zod.number(),
-  "mode": zod.enum(['bus', 'metrobus', 'metro', 'tram', 'funicular', 'cablecar', 'ferry']).describe('Ulaşım türü (otobüs, metrobüs, metro, tramvay, füniküler, teleferik, vapur)'),
+  "mode": zod.enum(['bus', 'metrobus', 'metro', 'tram', 'funicular', 'cablecar', 'ferry', 'marmaray']).describe('Ulaşım türü (otobüs, metrobüs, metro, tramvay, füniküler, teleferik, vapur, Marmaray)'),
   "lines": zod.array(zod.object({
   "lineCode": zod.string(),
-  "mode": zod.enum(['bus', 'metrobus', 'metro', 'tram', 'funicular', 'cablecar', 'ferry']).describe('Ulaşım türü (otobüs, metrobüs, metro, tramvay, füniküler, teleferik, vapur)'),
+  "mode": zod.enum(['bus', 'metrobus', 'metro', 'tram', 'funicular', 'cablecar', 'ferry', 'marmaray']).describe('Ulaşım türü (otobüs, metrobüs, metro, tramvay, füniküler, teleferik, vapur, Marmaray)'),
   "routeName": zod.string(),
   "headsign": zod.string().nullable(),
   "direction": zod.int().nullable().describe('GTFS yön bilgisi (0 veya 1), yoksa null')
@@ -150,14 +150,14 @@ export const GetStopDeparturesResponse = zod.object({
   "direction": zod.string().nullable().describe('Durağın baktığı yön (ör. `KARTAL`); metro istasyonlarında hat adı, iskelelerde `Vapur`'),
   "latitude": zod.number(),
   "longitude": zod.number(),
-  "mode": zod.enum(['bus', 'metrobus', 'metro', 'tram', 'funicular', 'cablecar', 'ferry']).describe('Ulaşım türü (otobüs, metrobüs, metro, tramvay, füniküler, teleferik, vapur)'),
+  "mode": zod.enum(['bus', 'metrobus', 'metro', 'tram', 'funicular', 'cablecar', 'ferry', 'marmaray']).describe('Ulaşım türü (otobüs, metrobüs, metro, tramvay, füniküler, teleferik, vapur, Marmaray)'),
   "distanceMeters": zod.int().nullable().describe('Konum araması yapıldıysa verilen noktaya uzaklık')
 }),
   "requestedAt": zod.string(),
   "notice": zod.string().nullable(),
   "departures": zod.array(zod.object({
   "lineCode": zod.string(),
-  "mode": zod.enum(['bus', 'metrobus', 'metro', 'tram', 'funicular', 'cablecar', 'ferry']).describe('Ulaşım türü (otobüs, metrobüs, metro, tramvay, füniküler, teleferik, vapur)'),
+  "mode": zod.enum(['bus', 'metrobus', 'metro', 'tram', 'funicular', 'cablecar', 'ferry', 'marmaray']).describe('Ulaşım türü (otobüs, metrobüs, metro, tramvay, füniküler, teleferik, vapur, Marmaray)'),
   "routeName": zod.string(),
   "headsign": zod.string().nullable(),
   "direction": zod.int().nullable(),
@@ -196,7 +196,7 @@ export const GetStopScheduleResponse = zod.object({
   "direction": zod.string().nullable().describe('Durağın baktığı yön (ör. `KARTAL`); metro istasyonlarında hat adı, iskelelerde `Vapur`'),
   "latitude": zod.number(),
   "longitude": zod.number(),
-  "mode": zod.enum(['bus', 'metrobus', 'metro', 'tram', 'funicular', 'cablecar', 'ferry']).describe('Ulaşım türü (otobüs, metrobüs, metro, tramvay, füniküler, teleferik, vapur)'),
+  "mode": zod.enum(['bus', 'metrobus', 'metro', 'tram', 'funicular', 'cablecar', 'ferry', 'marmaray']).describe('Ulaşım türü (otobüs, metrobüs, metro, tramvay, füniküler, teleferik, vapur, Marmaray)'),
   "distanceMeters": zod.int().nullable().describe('Konum araması yapıldıysa verilen noktaya uzaklık')
 }),
   "dayType": zod.union([zod.literal('weekday'),zod.literal('saturday'),zod.literal('sunday'),zod.literal(null)]).nullable(),
@@ -205,7 +205,7 @@ export const GetStopScheduleResponse = zod.object({
   "total": zod.int(),
   "departures": zod.array(zod.object({
   "lineCode": zod.string(),
-  "mode": zod.enum(['bus', 'metrobus', 'metro', 'tram', 'funicular', 'cablecar', 'ferry']).describe('Ulaşım türü (otobüs, metrobüs, metro, tramvay, füniküler, teleferik, vapur)'),
+  "mode": zod.enum(['bus', 'metrobus', 'metro', 'tram', 'funicular', 'cablecar', 'ferry', 'marmaray']).describe('Ulaşım türü (otobüs, metrobüs, metro, tramvay, füniküler, teleferik, vapur, Marmaray)'),
   "routeName": zod.string(),
   "headsign": zod.string().nullable(),
   "direction": zod.int().nullable(),
@@ -241,7 +241,7 @@ export const ListLinesResponse = zod.object({
   "offset": zod.int(),
   "items": zod.array(zod.object({
   "code": zod.string(),
-  "mode": zod.enum(['bus', 'metrobus', 'metro', 'tram', 'funicular', 'cablecar', 'ferry']).describe('Ulaşım türü (otobüs, metrobüs, metro, tramvay, füniküler, teleferik, vapur)'),
+  "mode": zod.enum(['bus', 'metrobus', 'metro', 'tram', 'funicular', 'cablecar', 'ferry', 'marmaray']).describe('Ulaşım türü (otobüs, metrobüs, metro, tramvay, füniküler, teleferik, vapur, Marmaray)'),
   "variantCount": zod.int(),
   "headsigns": zod.array(zod.string())
 }))
@@ -258,7 +258,7 @@ export const GetLineParams = zod.object({
 
 export const GetLineResponse = zod.object({
   "code": zod.string(),
-  "mode": zod.enum(['bus', 'metrobus', 'metro', 'tram', 'funicular', 'cablecar', 'ferry']).describe('Ulaşım türü (otobüs, metrobüs, metro, tramvay, füniküler, teleferik, vapur)'),
+  "mode": zod.enum(['bus', 'metrobus', 'metro', 'tram', 'funicular', 'cablecar', 'ferry', 'marmaray']).describe('Ulaşım türü (otobüs, metrobüs, metro, tramvay, füniküler, teleferik, vapur, Marmaray)'),
   "variants": zod.array(zod.object({
   "variantId": zod.string(),
   "routeName": zod.string(),
@@ -369,7 +369,7 @@ export const PlanTripResponse = zod.object({
   "direction": zod.string().nullable().describe('Durağın baktığı yön (ör. `KARTAL`); metro istasyonlarında hat adı, iskelelerde `Vapur`'),
   "latitude": zod.number(),
   "longitude": zod.number(),
-  "mode": zod.enum(['bus', 'metrobus', 'metro', 'tram', 'funicular', 'cablecar', 'ferry']).describe('Ulaşım türü (otobüs, metrobüs, metro, tramvay, füniküler, teleferik, vapur)'),
+  "mode": zod.enum(['bus', 'metrobus', 'metro', 'tram', 'funicular', 'cablecar', 'ferry', 'marmaray']).describe('Ulaşım türü (otobüs, metrobüs, metro, tramvay, füniküler, teleferik, vapur, Marmaray)'),
   "distanceMeters": zod.int().nullable().describe('Konum araması yapıldıysa verilen noktaya uzaklık')
 }),
   "to": zod.object({
@@ -378,7 +378,7 @@ export const PlanTripResponse = zod.object({
   "direction": zod.string().nullable().describe('Durağın baktığı yön (ör. `KARTAL`); metro istasyonlarında hat adı, iskelelerde `Vapur`'),
   "latitude": zod.number(),
   "longitude": zod.number(),
-  "mode": zod.enum(['bus', 'metrobus', 'metro', 'tram', 'funicular', 'cablecar', 'ferry']).describe('Ulaşım türü (otobüs, metrobüs, metro, tramvay, füniküler, teleferik, vapur)'),
+  "mode": zod.enum(['bus', 'metrobus', 'metro', 'tram', 'funicular', 'cablecar', 'ferry', 'marmaray']).describe('Ulaşım türü (otobüs, metrobüs, metro, tramvay, füniküler, teleferik, vapur, Marmaray)'),
   "distanceMeters": zod.int().nullable().describe('Konum araması yapıldıysa verilen noktaya uzaklık')
 }),
   "requestedAt": zod.string(),
@@ -386,7 +386,7 @@ export const PlanTripResponse = zod.object({
   "notice": zod.string().nullable(),
   "options": zod.array(zod.object({
   "lineCode": zod.string(),
-  "mode": zod.enum(['bus', 'metrobus', 'metro', 'tram', 'funicular', 'cablecar', 'ferry']).describe('Ulaşım türü (otobüs, metrobüs, metro, tramvay, füniküler, teleferik, vapur)'),
+  "mode": zod.enum(['bus', 'metrobus', 'metro', 'tram', 'funicular', 'cablecar', 'ferry', 'marmaray']).describe('Ulaşım türü (otobüs, metrobüs, metro, tramvay, füniküler, teleferik, vapur, Marmaray)'),
   "routeName": zod.string(),
   "headsign": zod.string().nullable(),
   "direction": zod.int().nullable(),
@@ -461,7 +461,7 @@ export const SearchPlacesResponse = zod.object({
   "name": zod.string(),
   "subtitle": zod.string().nullable().describe('Semt/ilçe gibi ek bilgi'),
   "kind": zod.enum(['place', 'stop']),
-  "mode": zod.union([zod.enum(['bus', 'metrobus', 'metro', 'tram', 'funicular', 'cablecar', 'ferry']).describe('Ulaşım türü (otobüs, metrobüs, metro, tramvay, füniküler, teleferik, vapur)'),zod.null()]).describe('Durak sonuçlarında ulaşım türü, harita yerlerinde null'),
+  "mode": zod.union([zod.enum(['bus', 'metrobus', 'metro', 'tram', 'funicular', 'cablecar', 'ferry', 'marmaray']).describe('Ulaşım türü (otobüs, metrobüs, metro, tramvay, füniküler, teleferik, vapur, Marmaray)'),zod.null()]).describe('Durak sonuçlarında ulaşım türü, harita yerlerinde null'),
   "lineCodes": zod.array(zod.string()).optional().describe('Durak sonuçlarında hizmet veren tramvay hat kodları; harita yerlerinde yoktur'),
   "latitude": zod.number(),
   "longitude": zod.number()
@@ -479,7 +479,7 @@ export const SearchPlacesResponse = zod.object({
  * ve araçtan inip başka araca binmek için en az 2 dakika ayrılır.
  * En fazla 3 farklı güzergâh (varsa) varış saatine göre sıralanır; aynı hat/durak dizilimi ikinci kez gösterilmez.
  * Seçenekler karta dokunularak ayrıntılı açılabilir. Her iki nokta 2 km'den yakınsa ve uygunsa yürüyüş
- * seçeneği de eklenir. Aktarmalar yalnızca bu veri setindeki hatlarla yapılır (Marmaray, İDO, Turyol ve Dentur yok).
+ * seçeneği de eklenir. Aktarmalar yalnızca bu veri setindeki hatlarla yapılır (İDO, Turyol ve Dentur yok).
  * @summary İki nokta arası aktarmalı en erken varış güzergâhı
  */
 export const planJourneyQueryFromLatMin = -90;
@@ -505,6 +505,7 @@ export const planJourneyQueryMaxTransfersMax = 4;
 export const planJourneyQueryIncludeMetrobusDefault = true;
 export const planJourneyQueryIncludeMetroDefault = true;
 export const planJourneyQueryIncludeBusDefault = true;
+export const planJourneyQueryIncludeMarmarayDefault = true;
 
 export const PlanJourneyQueryParams = zod.object({
   "fromLat": zod.coerce.number().min(planJourneyQueryFromLatMin).max(planJourneyQueryFromLatMax).describe('Başlangıç enlemi'),
@@ -517,7 +518,8 @@ export const PlanJourneyQueryParams = zod.object({
   "maxTransfers": zod.coerce.number().int().min(planJourneyQueryMaxTransfersMin).max(planJourneyQueryMaxTransfersMax).default(planJourneyQueryMaxTransfersDefault).describe('En fazla kaç aktarma yapılabileceği'),
   "includeMetrobus": zod.coerce.boolean().default(planJourneyQueryIncludeMetrobusDefault).describe('Metrobüs hatlarını rota hesabına dahil et'),
   "includeMetro": zod.coerce.boolean().default(planJourneyQueryIncludeMetroDefault).describe('Metro İstanbul metro, tramvay, füniküler ve teleferik hatlarını dahil et'),
-  "includeBus": zod.coerce.boolean().default(planJourneyQueryIncludeBusDefault).describe('Metrobüs dışındaki İETT otobüs hatlarını dahil et')
+  "includeBus": zod.coerce.boolean().default(planJourneyQueryIncludeBusDefault).describe('Metrobüs dışındaki İETT otobüs hatlarını dahil et'),
+  "includeMarmaray": zod.coerce.boolean().default(planJourneyQueryIncludeMarmarayDefault).describe('Marmaray hatlarını rota hesabına dahil et')
 })
 
 export const planJourneyResponseJourneysMax = 3;
@@ -552,7 +554,7 @@ export const PlanJourneyResponse = zod.object({
   "name": zod.string(),
   "code": zod.string().nullable().describe('Durak kodu; başlangıç/varış noktalarında null'),
   "direction": zod.string().nullable(),
-  "mode": zod.union([zod.enum(['bus', 'metrobus', 'metro', 'tram', 'funicular', 'cablecar', 'ferry']).describe('Ulaşım türü (otobüs, metrobüs, metro, tramvay, füniküler, teleferik, vapur)'),zod.null()]).describe('Durağın ulaşım türü; başlangıç/varış noktalarında null'),
+  "mode": zod.union([zod.enum(['bus', 'metrobus', 'metro', 'tram', 'funicular', 'cablecar', 'ferry', 'marmaray']).describe('Ulaşım türü (otobüs, metrobüs, metro, tramvay, füniküler, teleferik, vapur, Marmaray)'),zod.null()]).describe('Durağın ulaşım türü; başlangıç/varış noktalarında null'),
   "latitude": zod.number(),
   "longitude": zod.number()
 }),
@@ -560,7 +562,7 @@ export const PlanJourneyResponse = zod.object({
   "name": zod.string(),
   "code": zod.string().nullable().describe('Durak kodu; başlangıç/varış noktalarında null'),
   "direction": zod.string().nullable(),
-  "mode": zod.union([zod.enum(['bus', 'metrobus', 'metro', 'tram', 'funicular', 'cablecar', 'ferry']).describe('Ulaşım türü (otobüs, metrobüs, metro, tramvay, füniküler, teleferik, vapur)'),zod.null()]).describe('Durağın ulaşım türü; başlangıç/varış noktalarında null'),
+  "mode": zod.union([zod.enum(['bus', 'metrobus', 'metro', 'tram', 'funicular', 'cablecar', 'ferry', 'marmaray']).describe('Ulaşım türü (otobüs, metrobüs, metro, tramvay, füniküler, teleferik, vapur, Marmaray)'),zod.null()]).describe('Durağın ulaşım türü; başlangıç/varış noktalarında null'),
   "latitude": zod.number(),
   "longitude": zod.number()
 }),
@@ -573,7 +575,7 @@ export const PlanJourneyResponse = zod.object({
   "meters": zod.int().nullable().describe('Yürüyüş adımında yaklaşık yürüme mesafesi'),
   "waitMinutes": zod.int().describe('Bu araca binmeden önce durakta beklenecek dakika (aktarma bekleme süresi)'),
   "estimated": zod.boolean().describe('Biniş veya iniş saati çizelgeden birebir değil, hesaplanmışsa true'),
-  "mode": zod.union([zod.enum(['bus', 'metrobus', 'metro', 'tram', 'funicular', 'cablecar', 'ferry']).describe('Ulaşım türü (otobüs, metrobüs, metro, tramvay, füniküler, teleferik, vapur)'),zod.null()]),
+  "mode": zod.union([zod.enum(['bus', 'metrobus', 'metro', 'tram', 'funicular', 'cablecar', 'ferry', 'marmaray']).describe('Ulaşım türü (otobüs, metrobüs, metro, tramvay, füniküler, teleferik, vapur, Marmaray)'),zod.null()]),
   "lineCode": zod.string().nullable(),
   "headsign": zod.string().nullable().describe('Aracın gittiği yön (son durak)'),
   "routeName": zod.string().nullable(),
@@ -582,7 +584,7 @@ export const PlanJourneyResponse = zod.object({
   "name": zod.string(),
   "code": zod.string().nullable().describe('Durak kodu; başlangıç/varış noktalarında null'),
   "direction": zod.string().nullable(),
-  "mode": zod.union([zod.enum(['bus', 'metrobus', 'metro', 'tram', 'funicular', 'cablecar', 'ferry']).describe('Ulaşım türü (otobüs, metrobüs, metro, tramvay, füniküler, teleferik, vapur)'),zod.null()]).describe('Durağın ulaşım türü; başlangıç/varış noktalarında null'),
+  "mode": zod.union([zod.enum(['bus', 'metrobus', 'metro', 'tram', 'funicular', 'cablecar', 'ferry', 'marmaray']).describe('Ulaşım türü (otobüs, metrobüs, metro, tramvay, füniküler, teleferik, vapur, Marmaray)'),zod.null()]).describe('Durağın ulaşım türü; başlangıç/varış noktalarında null'),
   "latitude": zod.number(),
   "longitude": zod.number()
 })).describe('Haritaya çizmek için adımın geçtiği noktalar (araçta tüm duraklar, yürüyüşte iki uç)'),

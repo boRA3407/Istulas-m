@@ -2,7 +2,7 @@
  * API'nin okuduğu işlenmiş veri dosyalarının (gzip'li JSON) ortak biçimi.
  * `artifacts/api-server/src/lib/gtfs/dataset.ts` içindeki `RawDataset` ile aynı olmalıdır.
  */
-export type Mode = "bus" | "metrobus" | "metro" | "tram" | "funicular" | "cablecar" | "ferry";
+export type Mode = "bus" | "metrobus" | "metro" | "tram" | "funicular" | "cablecar" | "ferry" | "marmaray";
 
 export interface RawService {
   name: string;

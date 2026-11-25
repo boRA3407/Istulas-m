@@ -73,13 +73,15 @@ export function JourneyCard({
               style={[styles.nextLineText, { color: colors.destructive }]}
               numberOfLines={1}
               accessibilityLabel={
-                firstMode === 'metro' || (firstMode === 'tram' && hasTramLogo(firstVehicle.lineCode))
+                firstMode === 'metro' || firstMode === 'marmaray' || (firstMode === 'tram' && hasTramLogo(firstVehicle.lineCode))
                   ? `${firstVehicle.lineCode} · ${MODE_INFO[firstMode].label}`
                   : undefined
               }
             >
               {firstMode === 'metro'
                 ? 'Metro İstanbul'
+                : firstMode === 'marmaray'
+                  ? 'Marmaray'
                 : firstMode === 'tram' && hasTramLogo(firstVehicle.lineCode)
                   ? MODE_INFO[firstMode].label
                   : `${firstVehicle.lineCode} · ${MODE_INFO[firstMode].label}`}
@@ -119,9 +121,9 @@ export function JourneyCard({
               <TransitModeIcon mode={modeKey} lineCode={leg.lineCode} size={14} color={mode.color} />
               <Text
                 style={[styles.tagText, { color: mode.color }]}
-                accessibilityLabel={modeKey === 'metro' || isBrandedTram ? `${leg.lineCode} · ${mode.label}` : undefined}
+                accessibilityLabel={modeKey === 'metro' || modeKey === 'marmaray' || isBrandedTram ? `${leg.lineCode} · ${mode.label}` : undefined}
               >
-                {modeKey === 'metro' || isBrandedTram ? mode.label : leg.lineCode}
+                {modeKey === 'metro' || modeKey === 'marmaray' || isBrandedTram ? mode.label : leg.lineCode}
               </Text>
             </View>
           );
@@ -177,10 +179,12 @@ export function JourneyCard({
                   )}
                   <Text
                     style={[styles.lineName, { color: info.color }]}
-                    accessibilityLabel={modeKey === 'metro' || isBrandedTram ? `${leg.lineCode} · ${info.label}` : undefined}
+                    accessibilityLabel={modeKey === 'metro' || modeKey === 'marmaray' || isBrandedTram ? `${leg.lineCode} · ${info.label}` : undefined}
                   >
                     {modeKey === 'metro'
                       ? 'Metro İstanbul'
+                      : modeKey === 'marmaray'
+                        ? 'Marmaray'
                       : isBrandedTram
                         ? info.label
                         : `${leg.lineCode} · ${info.label}`}

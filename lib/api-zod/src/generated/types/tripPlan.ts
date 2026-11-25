@@ -3,7 +3,7 @@
  * Do not edit manually.
  * Api
  * İstanbul toplu taşıma (İETT otobüs ve metrobüs, Metro İstanbul metro/tramvay/füniküler/teleferik,
- * Şehir Hatları vapurları) durak, hat ve planlanan sefer saatleri API'si.
+ * Marmaray ve Şehir Hatları vapurları) durak, hat ve planlanan sefer saatleri API'si.
  * Planlı tarife kaynakları `GET /meta` içinde listelenir; canlı İETT araç konumları ayrı uç noktadan alınır.
  * Saatler Europe/Istanbul (UTC+03:00) saatindedir.
  *

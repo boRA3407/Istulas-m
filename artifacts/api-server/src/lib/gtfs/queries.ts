@@ -120,7 +120,7 @@ export function datasetInfo(nowMs: number) {
     tripCount: ds.tripCount,
     notes: [
       "Saatler planlanan çizelge saatleridir; canlı araç konumu veya gecikme bilgisi içermez.",
-      "Kapsam: İETT otobüs ve metrobüs, Metro İstanbul (metro, tramvay, füniküler, teleferik) ve Şehir Hatları vapurları. Marmaray, İDO, Turyol ve Dentur yoktur.",
+      "Kapsam: İETT otobüs ve metrobüs, Metro İstanbul (metro, tramvay, füniküler, teleferik), Marmaray ve Şehir Hatları vapurları. İDO, Turyol ve Dentur yoktur.",
       "İETT verisinde her seferin yalnızca ilk ve son durağı için saat vardır. Aradaki duraklarda saat, duraklar arası mesafeye göre hesaplanır ve estimated: true ile işaretlenir.",
       "Resmi tatil günleri için ayrı çizelge yoktur; bayram ve tatillerde gerçek sefer saatleri farklı olabilir.",
       ...(iett ? [`İETT verisi, resmi İBB Açık Veri Portalı dosyalarının ${iett.snapshotDate} tarihli kopyasıdır.`] : []),
@@ -386,6 +386,9 @@ export function lineTimetable(line: { code: string; routes: Route[] }, selection
       const lastPos = route.stops.length - 1;
       const departures = selection.serviceIds
         .flatMap((serviceId) => route.byService.get(serviceId) ?? [])
+        // A route can contain station-specific estimated departures for journey planning;
+        // the line-wide timetable only lists trips that start at the variant's first stop.
+        .filter((trip) => trip.tp[0] === 0)
         .map((trip) => {
           const startAt = timeAt(route, trip, 0);
           const endAt = timeAt(route, trip, lastPos);
@@ -437,7 +440,7 @@ export function lineTimetable(line: { code: string; routes: Route[] }, selection
       variants.length === 0
         ? "Bu hat için seçilen günde sefer bulunamadı."
         : variants.some((variant) => variant.timetableCoverage === "estimated_interval")
-          ? "M11 seferleri, kullanıcı tarafından bildirilen 15 dakikalık aralık ve istasyon ilk/son saatlerinden türetilmiştir; saatler tahminidir."
+          ? "M11 seferleri kullanıcı tarafından bildirilen 15 dakikalık aralık ve istasyon ilk/son saatlerinden; Marmaray ara seferleri ise marmaray.istanbul sayfasındaki 8/15 dakikalık aralıklardan türetilmiştir. Ara durak saatleri ve seyahat süreleri tahminidir."
         : variants.some((variant) => variant.timetableCoverage === "first_last_only")
           ? "Bu varyant için yalnızca istasyon bazında ilk ve son tren saatleri var; ara sefer sıklığı verilmediği için kalkış saatleri gösterilemiyor."
           : null

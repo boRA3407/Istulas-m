@@ -36,13 +36,14 @@ import { TransitModeIcon } from '@/components/TransitModeIcon';
 
 type Endpoint = 'from' | 'to';
 type LiveLocation = { latitude: number; longitude: number; accuracy: number | null };
-type TransitPreferenceKey = 'includeMetrobus' | 'includeMetro' | 'includeBus' | 'showIettLiveLocations';
+type TransitPreferenceKey = 'includeMetrobus' | 'includeMetro' | 'includeBus' | 'includeMarmaray' | 'showIettLiveLocations';
 type TransitPreferences = Record<TransitPreferenceKey, boolean>;
 
 const DEFAULT_TRANSIT_PREFERENCES: TransitPreferences = {
   includeMetrobus: true,
   includeMetro: true,
   includeBus: true,
+  includeMarmaray: true,
   showIettLiveLocations: true,
 };
 const TRANSIT_PREFERENCES_STORAGE_KEY = 'istanbul-ulasim.transit-preferences.v1';
@@ -57,6 +58,7 @@ function readTransitPreferences(value: string | null): TransitPreferences | null
       includeMetrobus: typeof record.includeMetrobus === 'boolean' ? record.includeMetrobus : true,
       includeMetro: typeof record.includeMetro === 'boolean' ? record.includeMetro : true,
       includeBus: typeof record.includeBus === 'boolean' ? record.includeBus : true,
+      includeMarmaray: typeof record.includeMarmaray === 'boolean' ? record.includeMarmaray : true,
       showIettLiveLocations: typeof record.showIettLiveLocations === 'boolean'
         ? record.showIettLiveLocations
         : true,
@@ -142,6 +144,7 @@ function usePlannerModel(preferences: TransitPreferences, preferencesLoaded: boo
     includeMetrobus: preferences.includeMetrobus,
     includeMetro: preferences.includeMetro,
     includeBus: preferences.includeBus,
+    includeMarmaray: preferences.includeMarmaray,
   };
   const plan = usePlanJourney(params, {
     query: {
@@ -365,6 +368,14 @@ function RouteSettingsSheet({
             enabled={preferences.includeBus}
             onToggle={() => toggle('includeBus')}
             testID="switch-include-bus"
+          />
+          <TransitPreferenceRow
+            mode="marmaray"
+            title="Marmaray"
+            subtitle="Halkalı–Gebze ve ara istasyon seferleri"
+            enabled={preferences.includeMarmaray}
+            onToggle={() => toggle('includeMarmaray')}
+            testID="switch-include-marmaray"
           />
           <IettLiveLocationPreferenceRow
             enabled={preferences.showIettLiveLocations}

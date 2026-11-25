@@ -8,6 +8,7 @@ const metrobusMark = require('../assets/images/metrobus-mark.png');
 const tramT1Mark = require('../assets/images/tram-t1-mark.png');
 const tramT4Mark = require('../assets/images/tram-t4-mark.png');
 const tramT5Mark = require('../assets/images/tram-t5-mark.png');
+const marmarayMark = require('../assets/images/marmaray-mark.jpeg');
 
 export function hasTramLogo(lineCode?: string | null) {
   return lineCode === 'T1' || lineCode === 'T4' || lineCode === 'T5';
@@ -49,6 +50,18 @@ export function TransitModeIcon({
         resizeMode="contain"
         fadeDuration={0}
         style={{ width: size * 1.2, height: size, borderRadius: 3 }}
+      />
+    );
+  }
+
+  if (mode === 'marmaray') {
+    return (
+      <Image
+        source={marmarayMark}
+        accessible={false}
+        resizeMode="contain"
+        fadeDuration={0}
+        style={{ width: size, height: size, borderRadius: size / 2 }}
       />
     );
   }

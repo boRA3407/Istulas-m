@@ -4,7 +4,7 @@ import { gunzipSync } from "node:zlib";
 import { foldTr, haversineMeters, normalizeLineCode } from "./text";
 
 /** Ulaşım türü. */
-export type Mode = "bus" | "metrobus" | "metro" | "tram" | "funicular" | "cablecar" | "ferry";
+export type Mode = "bus" | "metrobus" | "metro" | "tram" | "funicular" | "cablecar" | "ferry" | "marmaray";
 
 export interface Stop {
   index: number;
@@ -151,6 +151,7 @@ const SOURCE_FILES: SourceFile[] = [
   },
   { file: "metro.json.gz", buildCommand: "pnpm --filter @workspace/scripts run build-metro" },
   { file: "m11-first-last.json.gz", buildCommand: "pnpm --filter @workspace/scripts run build-m11" },
+  { file: "marmaray.json.gz", buildCommand: "pnpm --filter @workspace/scripts run build-marmaray" },
   { file: "ferry.json.gz", buildCommand: "pnpm --filter @workspace/scripts run build-ferry" },
 ];
 
