@@ -10,8 +10,8 @@ import { addDays, formatHm, formatIso, midnightMs, partsAt } from "./time";
 
 /** Kuş uçuşu mesafenin sokak yürüyüşüne oranı. */
 const WALK_DETOUR = 1.25;
-/** Yürüyüş hızı (m/sn). */
-const WALK_SPEED = 1.3;
+/** Ortalama yaya hızı (m/sn); süreler gerçekçi ETA için dakika yukarı yuvarlanır. */
+const WALK_SPEED = 1.2;
 /** Başlangıç/varıştan duraklara yürünebilecek mesafe; durak çıkmazsa ikincisine genişler. */
 const ACCESS_RADIUS = 600;
 const ACCESS_RADIUS_FAR = 1200;
@@ -103,8 +103,10 @@ function footpaths(stop: Stop): Array<{ to: Stop; meters: number }> {
   return list;
 }
 
-/** Sokak mesafesi (metre) → yürüyüş süresi, en az 1 dakika. */
-const walkMinutes = (streetMeters: number) => Math.max(1, Math.round(streetMeters / WALK_SPEED / 60));
+/** Yaya yolu mesafesi (metre) → yürüyüş süresi, en az 1 dakika. */
+export const walkingMinutes = (streetMeters: number) =>
+  Math.max(1, Math.ceil(streetMeters / WALK_SPEED / 60));
+const walkMinutes = walkingMinutes;
 const walkMs = (straightMeters: number) => walkMinutes(straightMeters * WALK_DETOUR) * 60_000;
 
 // ----------------------------------------------------------------- sefer arama
@@ -222,9 +224,10 @@ export interface Journey {
   legs: JourneyLeg[];
 }
 
-function compareJourneyDuration(a: Journey, b: Journey): number {
+export function compareJourneys(a: Journey, b: Journey, preferFewTransfers = false): number {
   const aDuration = a.arrivalMs - a.departureMs;
   const bDuration = b.arrivalMs - b.departureMs;
+  if (preferFewTransfers && a.transfers !== b.transfers) return a.transfers - b.transfers;
   return aDuration - bDuration || a.transfers - b.transfers || a.arrivalMs - b.arrivalMs;
 }
 
@@ -252,6 +255,7 @@ const placePoint = (place: JourneyPlace): JourneyPoint => ({
 
 export interface JourneyParams {
   maxTransfers: number;
+  preferFewTransfers?: boolean;
   includeMetrobus?: boolean;
   includeMetro?: boolean;
   includeBus?: boolean;
@@ -368,7 +372,7 @@ export function planJourney(from: JourneyPlace, to: JourneyPlace, atMs: number, 
     enqueueRouteExclusions(alternative.journeys, excluded, queue, queuedKeys);
   }
 
-  journeys.sort(compareJourneyDuration);
+  journeys.sort((a, b) => compareJourneys(a, b, params.preferFewTransfers));
   return { journeys: journeys.slice(0, MAX_JOURNEY_ALTERNATIVES), notice: null };
 }
 
@@ -596,7 +600,7 @@ function planJourneyCore(
   if (walkOnly && (journeys.length === 0 || walkOnly.arrivalMs <= Math.min(...journeys.map((j) => j.arrivalMs)))) {
     journeys.push(walkOnly);
   }
-  journeys.sort(compareJourneyDuration);
+  journeys.sort((a, b) => compareJourneys(a, b, params.preferFewTransfers));
 
   if (journeys.length === 0) {
     return {

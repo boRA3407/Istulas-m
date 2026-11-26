@@ -557,6 +557,13 @@ paths:
           schema:
             type: boolean
             default: true
+        - name: preferFewTransfers
+          in: query
+          required: false
+          description: Açık olduğunda rotaları önce aktarma sayısına, kapalı olduğunda toplam süreye göre sırala
+          schema:
+            type: boolean
+            default: false
       responses:
         "200":
           description: Güzergâh seçenekleri

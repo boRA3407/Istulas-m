@@ -1,4 +1,4 @@
-import type { GeometryStatus, JourneyCoordinate, JourneyLeg, JourneyResult } from "./journey";
+import { compareJourneys, walkingMinutes, type GeometryStatus, type JourneyCoordinate, type JourneyLeg, type JourneyResult } from "./journey";
 import { logger } from "../logger";
 
 type RouterProfile = "routed-car" | "routed-foot";
@@ -275,12 +275,7 @@ function refreshWalkTiming(result: JourneyResult["journeys"][number]): void {
     if (leg.type === "walk") {
       const meters = leg.meters ?? 0;
       walkMeters += meters;
-      if (leg.geometryStatus !== "routed") {
-        previousEndMs = leg.endMs;
-        continue;
-      }
-
-      const durationMs = Math.max(60_000, Math.round(meters / 1.3 / 60) * 60_000);
+      const durationMs = walkingMinutes(meters) * 60_000;
       const nextTransit = nextTransitLeg(result.legs, index);
       const startMs: number = previousEndMs === null
         ? Math.max(originalDepartureMs, (nextTransit?.startMs ?? originalDepartureMs) - durationMs)
@@ -301,24 +296,19 @@ function refreshWalkTiming(result: JourneyResult["journeys"][number]): void {
   }
 
   result.walkMeters = Math.round(walkMeters);
-  if (missedConnection) {
-    for (const leg of result.legs) {
-      if (leg.type === "walk") leg.estimated = true;
-    }
-    return;
-  }
-
   for (const update of timeline) {
     if (update.startMs !== undefined) update.leg.startMs = update.startMs;
     if (update.endMs !== undefined) update.leg.endMs = update.endMs;
     if (update.waitMinutes !== undefined) update.leg.waitMinutes = update.waitMinutes;
-    if (update.leg.type === "walk" && update.leg.geometryStatus === "routed") update.leg.estimated = false;
+    if (update.leg.type === "walk") {
+      update.leg.estimated = missedConnection || update.leg.geometryStatus !== "routed";
+    }
   }
   result.departureMs = result.legs[0]?.startMs ?? result.departureMs;
   result.arrivalMs = result.legs[result.legs.length - 1]?.endMs ?? result.arrivalMs;
 }
 
-export async function addRoadGeometry(result: JourneyResult): Promise<void> {
+export async function addRoadGeometry(result: JourneyResult, preferFewTransfers = false): Promise<void> {
   const pending: Array<{ leg: JourneyLeg; geometry: Promise<RoutedGeometry | null> }> = [];
 
   for (const journey of result.journeys) {
@@ -359,10 +349,6 @@ export async function addRoadGeometry(result: JourneyResult): Promise<void> {
   }));
 
   for (const journey of result.journeys) refreshWalkTiming(journey);
-  result.journeys.sort((left, right) =>
-    left.arrivalMs - left.departureMs - (right.arrivalMs - right.departureMs)
-    || left.transfers - right.transfers
-    || left.arrivalMs - right.arrivalMs,
-  );
+  result.journeys.sort((left, right) => compareJourneys(left, right, preferFewTransfers));
   result.notice = result.journeys.length === 0 ? "Üzgünüz size uygun rota bulunamadı." : null;
 }

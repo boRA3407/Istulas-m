@@ -506,6 +506,7 @@ export const planJourneyQueryIncludeMetrobusDefault = true;
 export const planJourneyQueryIncludeMetroDefault = true;
 export const planJourneyQueryIncludeBusDefault = true;
 export const planJourneyQueryIncludeMarmarayDefault = true;
+export const planJourneyQueryPreferFewTransfersDefault = false;
 
 export const PlanJourneyQueryParams = zod.object({
   "fromLat": zod.coerce.number().min(planJourneyQueryFromLatMin).max(planJourneyQueryFromLatMax).describe('Başlangıç enlemi'),
@@ -519,7 +520,8 @@ export const PlanJourneyQueryParams = zod.object({
   "includeMetrobus": zod.coerce.boolean().default(planJourneyQueryIncludeMetrobusDefault).describe('Metrobüs hatlarını rota hesabına dahil et'),
   "includeMetro": zod.coerce.boolean().default(planJourneyQueryIncludeMetroDefault).describe('Metro İstanbul metro, tramvay, füniküler ve teleferik hatlarını dahil et'),
   "includeBus": zod.coerce.boolean().default(planJourneyQueryIncludeBusDefault).describe('Metrobüs dışındaki İETT otobüs hatlarını dahil et'),
-  "includeMarmaray": zod.coerce.boolean().default(planJourneyQueryIncludeMarmarayDefault).describe('Marmaray hatlarını rota hesabına dahil et')
+  "includeMarmaray": zod.coerce.boolean().default(planJourneyQueryIncludeMarmarayDefault).describe('Marmaray hatlarını rota hesabına dahil et'),
+  "preferFewTransfers": zod.coerce.boolean().default(planJourneyQueryPreferFewTransfersDefault).describe('Açık olduğunda rotaları önce aktarma sayısına, kapalı olduğunda toplam süreye göre sırala')
 })
 
 export const planJourneyResponseJourneysMax = 3;

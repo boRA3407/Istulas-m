@@ -41,7 +41,7 @@ import { useAdsPrivacy } from '@/components/AdsPrivacyContext';
 
 type Endpoint = 'from' | 'to';
 type LiveLocation = { latitude: number; longitude: number; accuracy: number | null };
-type TransitPreferenceKey = 'includeMetrobus' | 'includeMetro' | 'includeBus' | 'includeMarmaray' | 'showIettLiveLocations';
+type TransitPreferenceKey = 'includeMetrobus' | 'includeMetro' | 'includeBus' | 'includeMarmaray' | 'preferFewTransfers' | 'showIettLiveLocations';
 type TransitPreferences = Record<TransitPreferenceKey, boolean>;
 
 const DEFAULT_TRANSIT_PREFERENCES: TransitPreferences = {
@@ -49,6 +49,7 @@ const DEFAULT_TRANSIT_PREFERENCES: TransitPreferences = {
   includeMetro: true,
   includeBus: true,
   includeMarmaray: true,
+  preferFewTransfers: true,
   showIettLiveLocations: true,
 };
 const TRANSIT_PREFERENCES_STORAGE_KEY = 'istanbul-ulasim.transit-preferences.v1';
@@ -64,6 +65,7 @@ function readTransitPreferences(value: string | null): TransitPreferences | null
       includeMetro: typeof record.includeMetro === 'boolean' ? record.includeMetro : true,
       includeBus: typeof record.includeBus === 'boolean' ? record.includeBus : true,
       includeMarmaray: typeof record.includeMarmaray === 'boolean' ? record.includeMarmaray : true,
+      preferFewTransfers: typeof record.preferFewTransfers === 'boolean' ? record.preferFewTransfers : true,
       showIettLiveLocations: typeof record.showIettLiveLocations === 'boolean'
         ? record.showIettLiveLocations
         : true,
@@ -150,6 +152,7 @@ function usePlannerModel(preferences: TransitPreferences, preferencesLoaded: boo
     includeMetro: preferences.includeMetro,
     includeBus: preferences.includeBus,
     includeMarmaray: preferences.includeMarmaray,
+    preferFewTransfers: preferences.preferFewTransfers,
   };
   const plan = usePlanJourney(params, {
     query: {
@@ -383,6 +386,31 @@ function RouteSettingsSheet({
             onToggle={() => toggle('includeMarmaray')}
             testID="switch-include-marmaray"
           />
+          <View style={[styles.preferenceRow, { borderBottomColor: colors.border }]}>
+            <View style={[styles.preferenceIcon, { backgroundColor: colors.secondary }]}>
+              <Ionicons name="git-branch-outline" size={21} color={colors.primary} />
+            </View>
+            <View style={styles.preferenceCopy}>
+              <Text style={[styles.preferenceTitle, { color: colors.foreground }]}>En az aktarma</Text>
+              <Text style={[styles.preferenceSubtitle, { color: colors.mutedForeground }]}>
+                Açıkken daha az aktarmalı, kapalıyken daha kısa süreli rotalar önce gelir
+              </Text>
+            </View>
+            <View style={styles.preferenceControl}>
+              <Text style={[styles.preferenceState, { color: preferences.preferFewTransfers ? colors.primary : colors.mutedForeground }]}>
+                {preferences.preferFewTransfers ? 'AÇIK' : 'KAPALI'}
+              </Text>
+              <Switch
+                testID="switch-prefer-few-transfers"
+                accessibilityLabel={`En az aktarma ${preferences.preferFewTransfers ? 'açık' : 'kapalı'}`}
+                value={preferences.preferFewTransfers}
+                onValueChange={() => toggle('preferFewTransfers')}
+                trackColor={{ false: colors.muted, true: colors.primary }}
+                thumbColor={colors.card}
+                ios_backgroundColor={colors.muted}
+              />
+            </View>
+          </View>
           <IettLiveLocationPreferenceRow
             enabled={preferences.showIettLiveLocations}
             onToggle={() => toggle('showIettLiveLocations')}

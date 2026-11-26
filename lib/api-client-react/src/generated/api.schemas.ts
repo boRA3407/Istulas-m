@@ -773,6 +773,10 @@ includeBus?: boolean;
  * Marmaray hatlarını rota hesabına dahil et
  */
 includeMarmaray?: boolean;
+/**
+ * Açık olduğunda rotaları önce aktarma sayısına, kapalı olduğunda toplam süreye göre sırala
+ */
+preferFewTransfers?: boolean;
 };
 
 export type GetIettLiveVehiclesParams = {
