@@ -27,12 +27,17 @@ import {
   type Place,
   type PlanJourneyParams,
 } from '@workspace/api-client-react';
+import {
+  fetchIettLiveVehiclesDirect,
+  fetchIettLiveVehiclesWithFallback,
+} from '@/iett-live-fallback';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useColors } from '@/hooks/useColors';
 import { PlaceSearch } from '@/components/PlaceSearch';
 import { JourneyCard } from '@/components/JourneyCard';
 import { RouteMap } from '@/components/RouteMap';
 import { TransitModeIcon } from '@/components/TransitModeIcon';
+import { useAdsPrivacy } from '@/components/AdsPrivacyContext';
 
 type Endpoint = 'from' | 'to';
 type LiveLocation = { latitude: number; longitude: number; accuracy: number | null };
@@ -294,6 +299,7 @@ function RouteSettingsSheet({
 }) {
   const colors = useColors();
   const insets = useSafeAreaInsets();
+  const { privacyOptionsRequired, openPrivacyOptions } = useAdsPrivacy();
 
   const toggle = (key: TransitPreferenceKey) => {
     void Haptics.selectionAsync().catch(() => undefined);
@@ -382,6 +388,31 @@ function RouteSettingsSheet({
             onToggle={() => toggle('showIettLiveLocations')}
           />
 
+          {privacyOptionsRequired && (
+            <Pressable
+              testID="button-ad-privacy-options"
+              accessibilityRole="button"
+              accessibilityLabel="Reklam gizlilik tercihlerini yönet"
+              onPress={() => {
+                void openPrivacyOptions().catch((error) => {
+                  console.warn('AdMob gizlilik tercihleri açılamadı.', error);
+                  Alert.alert('Gizlilik tercihleri açılamadı', 'Lütfen daha sonra tekrar deneyin.');
+                });
+              }}
+              style={({ pressed }) => [
+                styles.adPrivacyButton,
+                { borderColor: colors.border, backgroundColor: colors.card },
+                pressed && styles.pressed,
+              ]}
+            >
+              <Ionicons name="shield-checkmark-outline" size={18} color={colors.primary} />
+              <Text style={[styles.adPrivacyButtonText, { color: colors.foreground }]}>
+                Reklam gizlilik tercihleri
+              </Text>
+              <Ionicons name="chevron-forward-outline" size={16} color={colors.mutedForeground} />
+            </Pressable>
+          )}
+
           <Text style={[styles.settingsFootnote, { color: colors.mutedForeground }]}>
             Canlı konum yalnızca seçili rotadaki İETT otobüsleri içindir.
           </Text>
@@ -423,6 +454,7 @@ function PlannerScreen({
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [sheetHeight, setSheetHeight] = useState(0);
   const sheetTranslation = useRef(new Animated.Value(0)).current;
+  const directIettFallbackActive = useRef(false);
   const { from, to, plan, journeys, selected, same } = model;
   const activeJourney = selected == null ? null : journeys[selected] ?? null;
   const selectedIettLineCodes = useMemo(() => {
@@ -437,9 +469,24 @@ function PlannerScreen({
     {
       query: {
         enabled: preferences.showIettLiveLocations && selectedIettLineCodes.length > 0,
-        refetchInterval: 15_000,
+        refetchInterval: Platform.OS === 'web' ? 15_000 : 30_000,
         staleTime: 10_000,
         retry: 1,
+        queryFn: ({ signal }) => {
+          if (Platform.OS !== 'web' && directIettFallbackActive.current) {
+            return fetchIettLiveVehiclesDirect(selectedIettLineCodes, signal).catch((error) => {
+              directIettFallbackActive.current = false;
+              throw error;
+            });
+          }
+          return fetchIettLiveVehiclesWithFallback(
+            selectedIettLineCodes,
+            signal,
+            () => {
+              directIettFallbackActive.current = true;
+            },
+          );
+        },
       },
     },
   );
@@ -1142,6 +1189,8 @@ const styles = StyleSheet.create({
   preferenceSubtitle: { marginTop: 2, fontSize: 10, lineHeight: 14 },
   preferenceControl: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   preferenceState: { minWidth: 43, textAlign: 'right', fontSize: 8, letterSpacing: 0.4, fontFamily: 'BricolageGrotesque_800ExtraBold' },
+  adPrivacyButton: { minHeight: 46, marginTop: 12, paddingHorizontal: 12, borderWidth: 1, borderRadius: 12, flexDirection: 'row', alignItems: 'center', gap: 9 },
+  adPrivacyButtonText: { flex: 1, fontSize: 12, fontFamily: 'BricolageGrotesque_700Bold' },
   settingsFootnote: { marginTop: 10, fontSize: 10, lineHeight: 14 },
   mapAttribution: { position: 'absolute', left: 10, paddingHorizontal: 7, paddingVertical: 4, borderRadius: 7, overflow: 'hidden', fontSize: 9 },
   pressed: { opacity: 0.65 },

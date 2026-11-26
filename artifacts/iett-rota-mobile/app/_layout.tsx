@@ -1,9 +1,13 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { Platform } from 'react-native';
+import Constants, { ExecutionEnvironment } from 'expo-constants';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
+import { AdsPrivacyProvider } from '@/components/AdsPrivacyContext';
+import { AppOpenAdsController } from '@/components/AppOpenAdsController';
 import {
   BricolageGrotesque_400Regular,
   BricolageGrotesque_500Medium,
@@ -41,6 +45,9 @@ function RootLayoutNav() {
 
 export default function RootLayout() {
   const [transitAssetsLoaded, setTransitAssetsLoaded] = useState(false);
+  const [adStartupResolved, setAdStartupResolved] = useState(
+    Platform.OS !== 'ios' || Constants.executionEnvironment === ExecutionEnvironment.StoreClient,
+  );
   const [fontsLoaded, fontError] = useFonts({
     BricolageGrotesque_400Regular,
     BricolageGrotesque_500Medium,
@@ -63,25 +70,31 @@ export default function RootLayout() {
     };
   }, []);
 
+  const appAssetsReady = Boolean((fontsLoaded || fontError) && transitAssetsLoaded);
+  const resolveAdStartup = useCallback(() => setAdStartupResolved(true), []);
+
   useEffect(() => {
-    if ((fontsLoaded || fontError) && transitAssetsLoaded) {
+    if (appAssetsReady && adStartupResolved) {
       SplashScreen.hideAsync();
     }
-  }, [fontsLoaded, fontError, transitAssetsLoaded]);
-
-  if ((!fontsLoaded && !fontError) || !transitAssetsLoaded) return null;
+  }, [appAssetsReady, adStartupResolved]);
 
   return (
-    <SafeAreaProvider>
-      <ErrorBoundary>
-        <QueryClientProvider client={queryClient}>
-          <GestureHandlerRootView style={{ flex: 1 }}>
-            <KeyboardProvider>
-              <RootLayoutNav />
-            </KeyboardProvider>
-          </GestureHandlerRootView>
-        </QueryClientProvider>
-      </ErrorBoundary>
-    </SafeAreaProvider>
+    <AdsPrivacyProvider>
+      <AppOpenAdsController appReady={appAssetsReady} onStartupDecision={resolveAdStartup} />
+      {appAssetsReady && adStartupResolved ? (
+        <SafeAreaProvider>
+          <ErrorBoundary>
+            <QueryClientProvider client={queryClient}>
+              <GestureHandlerRootView style={{ flex: 1 }}>
+                <KeyboardProvider>
+                  <RootLayoutNav />
+                </KeyboardProvider>
+              </GestureHandlerRootView>
+            </QueryClientProvider>
+          </ErrorBoundary>
+        </SafeAreaProvider>
+      ) : null}
+    </AdsPrivacyProvider>
   );
 }

@@ -2,7 +2,7 @@ import { useEffect, type ReactNode } from 'react';
 import { Link } from 'wouter';
 
 const SUPPORT_EMAIL = 'boramuhammedbora3444@gmail.com';
-const UPDATED = '22 Kasım 2026 / November 22, 2026';
+const UPDATED = '26 Kasım 2026 / November 26, 2026';
 
 function usePageMeta(title: string, description: string) {
   useEffect(() => {
@@ -81,38 +81,44 @@ export function PrivacyPolicyPage() {
   return (
     <PublicPage
       title="Gizlilik Politikası / Privacy Policy"
-      description="İstanbul Ulaşım uygulamasında konum, rota aramaları ve OpenStreetMap hizmetlerinin nasıl kullanıldığını öğrenin."
+      description="İstanbul Ulaşım uygulamasında konum, rota aramaları, reklamlar ve OpenStreetMap hizmetlerinin nasıl kullanıldığını öğrenin."
     >
       <InfoSection language="tr" title="Türkçe">
-        <p>İstanbul Ulaşım, İstanbul toplu taşıma güzergâhlarını bulmaya yardımcı olur. Hesap açmanız gerekmez; uygulamada reklam veya ödeme özelliği yoktur.</p>
+        <p>İstanbul Ulaşım, İstanbul toplu taşıma güzergâhlarını bulmaya yardımcı olur. Hesap açmanız gerekmez. Uygulamada Google AdMob üzerinden uygulama açılış reklamları gösterilebilir.</p>
         <SectionHeading>İşlenen bilgiler</SectionHeading>
         <ul className="list-disc space-y-2 pl-5">
           <li><strong>Konum:</strong> Cihaz konum iznini verdiğinizde mevcut konumunuz başlangıç noktası olarak kullanılır. Başlangıç ve varış koordinatları güzergâh hesaplamak için İstanbul Ulaşım API’sine gönderilir. Konum izni isteğe bağlıdır; durak veya adresi elle seçebilirsiniz.</li>
           <li><strong>Yer araması:</strong> Harita üzerinde adres veya yer aradığınızda arama metni, sonuç bulmak için OpenStreetMap Nominatim hizmetine gönderilebilir. İETT durak aramaları uygulamanın toplu taşıma verisiyle yapılır.</li>
           <li><strong>Harita ve hat çizgileri:</strong> Harita görünür alanın OpenStreetMap karolarını yükler. Normal otobüs çizgileri için yalnızca toplu taşıma verisindeki herkese açık durak koordinatları OpenStreetMap yönlendirme hizmetine gönderilir. Metrobüs çizgileri durak noktaları arasında doğrudan çizilir; yönlendirme hizmetine gönderilmez.</li>
+          <li><strong>Canlı İETT araçları:</strong> Seçili rotadaki otobüslerin konumlarını almak için hat kodları İstanbul Ulaşım API’sine gönderilir. API canlı kaynağa erişemezse cihaz resmi İETT servisine doğrudan bağlanabilir; cihazın GPS konumu bu isteğe eklenmez. İstek sağlayıcılarının IP ve bağlantı kayıtları kendi gizlilik kurallarına tabidir.</li>
           <li><strong>Teknik günlükler:</strong> API; istek yöntemi, sorgu parametreleri çıkarılmış URL yolu, yanıt kodu ve istek kimliği gibi çalışma bilgilerini kaydedebilir. Başlangıç/varış koordinatları URL günlüklerine eklenmez.</li>
         </ul>
         <SectionHeading>Saklama ve paylaşım</SectionHeading>
         <p>Uygulama, arama geçmişini veya konum geçmişini kendi veritabanında saklamaz. API, yer araması sonuçlarını ve herkese açık toplu taşıma duraklarından üretilen yol geometrilerini geçici olarak bellekte önbelleğe alabilir; bunlar kişisel yolculuk geçmişi değildir.</p>
         <p>Rota hesaplama Replit üzerinde çalışan API tarafından yapılır. Yer aramaları ve harita/yol çizgileri için OpenStreetMap hizmetleri kullanılabilir. Bu hizmetlerin sunucularına ulaşan IP adresi ve istek bilgileri, sağlayıcıların kendi gizlilik kurallarına tabidir.</p>
+        <SectionHeading>Reklamlar ve izinler</SectionHeading>
+        <p>Google AdMob reklamları sunmak, ölçmek ve geçersiz etkinliği önlemek için IP adresi, cihaz ve uygulama bilgileri, reklam etkileşimleri ve tanılama verilerini işleyebilir. Gerekli bölgelerde Google Kullanıcı Mesajlaşma Platformu (UMP) izin tercihlerini alır; reklam isteği yalnızca SDK reklam isteğine izin verdiğinde yapılır. Uygulama açılış reklamını kapatabilirsiniz. Gerekli olduğunda reklam gizlilik tercihleri uygulama ayarlarında gösterilir.</p>
         <SectionHeading>Tercihleriniz ve iletişim</SectionHeading>
-        <p>Konum iznini cihaz ayarlarından istediğiniz zaman kapatabilir ve başlangıç/varış noktalarını elle seçebilirsiniz. E-posta ile iletişime geçerseniz adresiniz ve mesaj içeriğiniz yalnızca yanıt vermek için işlenir; e-posta sağlayıcınızın kendi kuralları da geçerlidir. Gizlilik veya destek talepleri için <a className="break-all text-primary underline" href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a> adresine yazabilirsiniz.</p>
+        <p>Konum iznini cihaz ayarlarından istediğiniz zaman kapatabilir ve başlangıç/varış noktalarını elle seçebilirsiniz. Reklam izin tercihlerinizi uygulama ayarlarındaki gizlilik seçeneğinden yönetebilirsiniz. E-posta ile iletişime geçerseniz adresiniz ve mesaj içeriğiniz yalnızca yanıt vermek için işlenir; e-posta sağlayıcınızın kendi kuralları da geçerlidir. Gizlilik veya destek talepleri için <a className="break-all text-primary underline" href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a> adresine yazabilirsiniz.</p>
       </InfoSection>
 
       <InfoSection language="en-US" title="English (U.S.)">
-        <p>İstanbul Ulaşım helps find public-transit routes in Istanbul. No account is required. The app does not include advertising or payment features.</p>
+        <p>İstanbul Ulaşım helps find public-transit routes in Istanbul. No account is required. The app may show app open ads through Google AdMob.</p>
         <SectionHeading>Information processed</SectionHeading>
         <ul className="list-disc space-y-2 pl-5">
           <li><strong>Location:</strong> If you grant device location permission, your current location can be used as the starting point. Start and destination coordinates are sent to the İstanbul Ulaşım API to calculate a route. Location permission is optional; you can choose a stop or address manually.</li>
           <li><strong>Place searches:</strong> When you search for an address or place on the map, the search text may be sent to OpenStreetMap Nominatim to find results. IETT stop searches use the app’s transit dataset.</li>
           <li><strong>Maps and route lines:</strong> The map loads OpenStreetMap tiles for the visible area. For regular bus lines, only publicly available transit-stop coordinates are sent to the OpenStreetMap routing service. Metrobus lines are drawn directly between stops and are not sent to that routing service.</li>
+          <li><strong>Live IETT vehicles:</strong> Line codes for buses on the selected route are sent to the İstanbul Ulaşım API to retrieve vehicle positions. If the API cannot reach the live source, the device may connect directly to the official IETT service; the device’s GPS location is not included in that request. Provider IP and connection logs are subject to their own privacy policies.</li>
           <li><strong>Technical logs:</strong> The API may log operational details such as request method, URL path with query parameters removed, response code, and request ID. Start and destination coordinates are not included in URL logs.</li>
         </ul>
         <SectionHeading>Storage and sharing</SectionHeading>
         <p>The app does not store route-search history or location history in its own database. The API may temporarily cache place-search results and road geometry calculated from public transit stops in memory; these are not personal trip histories.</p>
         <p>Route requests are processed by the API hosted on Replit. OpenStreetMap services may be used for place search and map/road-line data. IP addresses and request information received by those providers are subject to their own privacy policies.</p>
+        <SectionHeading>Advertising and consent</SectionHeading>
+        <p>Google AdMob may process IP address, device and app information, ad interactions, and diagnostics to deliver and measure ads and prevent invalid activity. In regions where consent is required, Google’s User Messaging Platform (UMP) collects consent choices; ad requests are made only when the SDK allows them. You can close an app open ad. When required, advertising privacy options are available in the app settings.</p>
         <SectionHeading>Your choices and contact</SectionHeading>
-        <p>You can turn off location permission in your device settings at any time and enter start and destination points manually. If you email us, your address and message are processed only to respond; your email provider’s own policies also apply. For privacy or support requests, email <a className="break-all text-primary underline" href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>.</p>
+        <p>You can turn off location permission in your device settings at any time and enter start and destination points manually. You can manage advertising consent in the app settings when the option is required. If you email us, your address and message are processed only to respond; your email provider’s own policies also apply. For privacy or support requests, email <a className="break-all text-primary underline" href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>.</p>
       </InfoSection>
     </PublicPage>
   );

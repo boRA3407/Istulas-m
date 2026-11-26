@@ -26,7 +26,16 @@
           "locationWhenInUsePermission": "Haritada güncel konumunuzu göstermek ve toplu taşıma rotası için başlangıç noktasını belirlemek üzere konum izni kullanılır."
         }
       ],
-      "expo-asset"
+      "expo-asset",
+      [
+        "react-native-google-mobile-ads",
+        {
+          "androidAppId": "ca-app-pub-3940256099942544~3347511713",
+          "iosAppId": "ca-app-pub-6078064983500043~4203524684",
+          "delayAppMeasurementInit": true,
+          "userTrackingUsageDescription": "Reklamları kişiselleştirmek ve ölçmek için izin istenebilir. İzin vermezseniz kişiselleştirilmemiş reklamlar gösterilebilir."
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,
