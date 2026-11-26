@@ -44,6 +44,8 @@ router.get("/journey", async (req, res): Promise<void> => {
     fromName,
     toName,
     at,
+    journeyLimit,
+    geometryJourneyIndex,
     maxTransfers,
     includeMetrobus,
     includeMetro,
@@ -63,6 +65,7 @@ router.get("/journey", async (req, res): Promise<void> => {
   const from = { name: fromName ?? "Başlangıç", latitude: fromLat, longitude: fromLon };
   const to = { name: toName ?? "Varış", latitude: toLat, longitude: toLon };
   const result = planJourney(from, to, atMs, {
+    journeyLimit,
     maxTransfers,
     includeMetrobus,
     includeMetro,
@@ -70,7 +73,7 @@ router.get("/journey", async (req, res): Promise<void> => {
     includeMarmaray,
     preferFewTransfers,
   });
-  await addRoadGeometry(result, preferFewTransfers);
+  await addRoadGeometry(result, preferFewTransfers, geometryJourneyIndex);
   res.json(PlanJourneyResponse.parse(toJourneyResponse(from, to, atMs, result)));
 });
 

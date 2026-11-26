@@ -255,6 +255,7 @@ const placePoint = (place: JourneyPlace): JourneyPoint => ({
 
 export interface JourneyParams {
   maxTransfers: number;
+  journeyLimit?: number;
   preferFewTransfers?: boolean;
   includeMetrobus?: boolean;
   includeMetro?: boolean;
@@ -265,10 +266,11 @@ export interface JourneyParams {
 export interface JourneyResult {
   journeys: Journey[];
   notice: string | null;
+  hasMore?: boolean;
 }
 
-const MAX_JOURNEY_ALTERNATIVES = 3;
-const MAX_ALTERNATIVE_SEARCHES = 12;
+const MAX_JOURNEY_ALTERNATIVES = 9;
+const MAX_ALTERNATIVE_SEARCHES = 36;
 const NO_JOURNEY_NOTICE = "Üzgünüz size uygun rota bulunamadı.";
 
 function modeIsEnabled(mode: Mode, params: JourneyParams): boolean {
@@ -333,12 +335,17 @@ function enqueueRouteExclusions(
 }
 
 /**
- * En fazla üç farklı güzergâh sunar. İlk aramada aktarma sayısına göre en iyi planları bulur;
+ * En fazla dokuz farklı güzergâh sunar. İlk aramada aktarma sayısına göre en iyi planları bulur;
  * gerekiyorsa önceki sonuçlardaki tek bir hat yönünü sırayla dışarıda bırakıp alternatif arar.
  */
 export function planJourney(from: JourneyPlace, to: JourneyPlace, atMs: number, params: JourneyParams): JourneyResult {
+  const journeyLimit = Math.min(
+    MAX_JOURNEY_ALTERNATIVES,
+    Math.max(3, Math.floor(params.journeyLimit ?? 3)),
+  );
+  const searchTarget = Math.min(MAX_JOURNEY_ALTERNATIVES, journeyLimit + 1);
   const first = planJourneyCore(from, to, atMs, params, new Set());
-  if (first.journeys.length === 0) return { journeys: [], notice: NO_JOURNEY_NOTICE };
+  if (first.journeys.length === 0) return { journeys: [], notice: NO_JOURNEY_NOTICE, hasMore: false };
 
   const journeys: Journey[] = [];
   const signatures = new Set<string>();
@@ -354,7 +361,7 @@ export function planJourney(from: JourneyPlace, to: JourneyPlace, atMs: number, 
   enqueueRouteExclusions(first.journeys, new Set(), queue, queuedKeys);
 
   let attempts = 0;
-  while (queue.length > 0 && journeys.length < MAX_JOURNEY_ALTERNATIVES && attempts < MAX_ALTERNATIVE_SEARCHES) {
+  while (queue.length > 0 && journeys.length < searchTarget && attempts < MAX_ALTERNATIVE_SEARCHES) {
     const excluded = queue.shift()!;
     const key = [...excluded].sort().join("|");
     if (triedKeys.has(key)) continue;
@@ -373,7 +380,11 @@ export function planJourney(from: JourneyPlace, to: JourneyPlace, atMs: number, 
   }
 
   journeys.sort((a, b) => compareJourneys(a, b, params.preferFewTransfers));
-  return { journeys: journeys.slice(0, MAX_JOURNEY_ALTERNATIVES), notice: null };
+  return {
+    journeys: journeys.slice(0, journeyLimit),
+    notice: null,
+    hasMore: journeys.length > journeyLimit,
+  };
 }
 
 function planJourneyCore(
@@ -773,6 +784,7 @@ export function toJourneyResponse(from: JourneyPlace, to: JourneyPlace, atMs: nu
     to,
     requestedAt: formatIso(atMs),
     notice: result.notice,
+    hasMore: result.hasMore ?? false,
     journeys: result.journeys.map((j) => ({
       departureTime: hm(j.departureMs),
       arrivalTime: hm(j.arrivalMs),

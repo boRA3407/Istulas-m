@@ -1318,7 +1318,9 @@ export const getPlanJourneyUrl = (params: PlanJourneyParams,) => {
  * Güzergâh yürüyüş ve araç adımlarından (`legs`) oluşur; her araç adımında hat, yön, biniş/iniş durağı,
  * saatler ve aktarmada beklenecek süre vardır. Aktarmalarda yakındaki duraklar arasında en çok 250 m yürünür
  * ve araçtan inip başka araca binmek için en az 2 dakika ayrılır.
- * En fazla 3 farklı güzergâh (varsa) varış saatine göre sıralanır; aynı hat/durak dizilimi ikinci kez gösterilmez.
+ * Varsayılan olarak 3 farklı güzergâh döner. Daha fazla seçenek istendiğinde `journeyLimit` artırılır;
+ * kullanılabilir ek güzergâh varsa `hasMore` true olur. En fazla 9 farklı güzergâh üretilir ve
+ * aktarma/süre tercihine göre sıralanır; aynı hat/durak dizilimi ikinci kez gösterilmez.
  * Seçenekler karta dokunularak ayrıntılı açılabilir. Her iki nokta 2 km'den yakınsa ve uygunsa yürüyüş
  * seçeneği de eklenir. Aktarmalar yalnızca bu veri setindeki hatlarla yapılır (İDO, Turyol ve Dentur yok).
  * @summary İki nokta arası aktarmalı en erken varış güzergâhı

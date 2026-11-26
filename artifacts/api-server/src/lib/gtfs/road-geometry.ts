@@ -308,11 +308,20 @@ function refreshWalkTiming(result: JourneyResult["journeys"][number]): void {
   result.arrivalMs = result.legs[result.legs.length - 1]?.endMs ?? result.arrivalMs;
 }
 
-export async function addRoadGeometry(result: JourneyResult, preferFewTransfers = false): Promise<void> {
+export async function addRoadGeometry(
+  result: JourneyResult,
+  preferFewTransfers = false,
+  geometryJourneyIndex?: number,
+): Promise<void> {
   const pending: Array<{ leg: JourneyLeg; geometry: Promise<RoutedGeometry | null> }> = [];
 
-  for (const journey of result.journeys) {
+  for (const [journeyIndex, journey] of result.journeys.entries()) {
     for (const leg of journey.legs) {
+      if (leg.type === "transit" && geometryJourneyIndex !== undefined && journeyIndex !== geometryJourneyIndex) {
+        leg.roadGeometry = null;
+        leg.geometryStatus = leg.mode === "bus" ? "stops" : "not_applicable";
+        continue;
+      }
       const profile = leg.type === "walk"
         ? "routed-foot"
         : leg.type === "transit" ? profileForMode(leg.mode) : null;

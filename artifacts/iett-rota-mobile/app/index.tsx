@@ -53,6 +53,9 @@ const DEFAULT_TRANSIT_PREFERENCES: TransitPreferences = {
   showIettLiveLocations: true,
 };
 const TRANSIT_PREFERENCES_STORAGE_KEY = 'istanbul-ulasim.transit-preferences.v1';
+const INITIAL_JOURNEY_LIMIT = 3;
+const MAX_JOURNEY_LIMIT = 9;
+const JOURNEY_PAGE_SIZE = 3;
 
 function readTransitPreferences(value: string | null): TransitPreferences | null {
   if (!value) return null;
@@ -139,6 +142,7 @@ function usePlannerModel(preferences: TransitPreferences, preferencesLoaded: boo
   const [to, setTo] = useState<Place | null>(null);
   const [selected, setSelected] = useState<number | null>(null);
   const [swapRevision, setSwapRevision] = useState(0);
+  const [journeyLimit, setJourneyLimit] = useState(INITIAL_JOURNEY_LIMIT);
   const same = !!from && !!to && from.latitude === to.latitude && from.longitude === to.longitude;
   const params: PlanJourneyParams = {
     fromLat: from?.latitude ?? 0,
@@ -148,6 +152,8 @@ function usePlannerModel(preferences: TransitPreferences, preferencesLoaded: boo
     fromName: from?.name ?? '',
     toName: to?.name ?? '',
     maxTransfers: 3,
+    journeyLimit,
+    geometryJourneyIndex: selected ?? -1,
     includeMetrobus: preferences.includeMetrobus,
     includeMetro: preferences.includeMetro,
     includeBus: preferences.includeBus,
@@ -158,6 +164,7 @@ function usePlannerModel(preferences: TransitPreferences, preferencesLoaded: boo
     query: {
       enabled: preferencesLoaded && !!from && !!to && !same,
       queryKey: getPlanJourneyQueryKey(params),
+      placeholderData: (previousData) => previousData,
       refetchInterval: 60_000,
     },
   });
@@ -172,11 +179,30 @@ function usePlannerModel(preferences: TransitPreferences, preferencesLoaded: boo
     setSelected(null);
   }, []);
 
+  useEffect(() => {
+    setJourneyLimit(INITIAL_JOURNEY_LIMIT);
+    setSelected(null);
+  }, [
+    from?.id,
+    to?.id,
+    preferences.includeMetrobus,
+    preferences.includeMetro,
+    preferences.includeBus,
+    preferences.includeMarmaray,
+    preferences.preferFewTransfers,
+  ]);
+
+  const loadMoreJourneys = useCallback(() => {
+    setSelected(null);
+    setJourneyLimit((current) => Math.min(current + JOURNEY_PAGE_SIZE, MAX_JOURNEY_LIMIT));
+  }, []);
+
   const swap = useCallback(() => {
     Keyboard.dismiss();
     setFrom(to);
     setTo(from);
     setSelected(null);
+    setJourneyLimit(INITIAL_JOURNEY_LIMIT);
     setSwapRevision((current) => current + 1);
     void Haptics.selectionAsync().catch(() => undefined);
   }, [from, to]);
@@ -189,6 +215,7 @@ function usePlannerModel(preferences: TransitPreferences, preferencesLoaded: boo
     swapRevision,
     setPlace,
     swap,
+    loadMoreJourneys,
     same,
     plan,
     journeys,
@@ -483,8 +510,9 @@ function PlannerScreen({
   const [sheetHeight, setSheetHeight] = useState(0);
   const sheetTranslation = useRef(new Animated.Value(0)).current;
   const directIettFallbackActive = useRef(false);
-  const { from, to, plan, journeys, selected, same } = model;
+  const { from, to, plan, journeys, selected, same, loadMoreJourneys } = model;
   const activeJourney = selected == null ? null : journeys[selected] ?? null;
+  const hasMoreJourneys = plan.data?.hasMore ?? false;
   const selectedIettLineCodes = useMemo(() => {
     if (!activeJourney) return [];
     const lineCodes = activeJourney.legs.flatMap((leg) =>
@@ -544,7 +572,6 @@ function PlannerScreen({
     animation.start();
     return () => animation.stop();
   }, [mapOnly, sheetHeight, sheetTranslation]);
-
   const choosePlace = (endpoint: Endpoint, place: Place | null) => {
     onManualChange();
     model.setPlace(endpoint, place);
@@ -774,7 +801,9 @@ function PlannerScreen({
                 <Text style={[styles.resultsTitle, { color: colors.foreground }]}>
                   {journeys.length ? `${journeys.length} rota alternatifi` : 'Rota seçenekleri'}
                 </Text>
-                <Text style={[styles.resultsSubtitle, { color: colors.mutedForeground }]}>En kısa süreden uzuna · en fazla 3 seçenek</Text>
+                <Text style={[styles.resultsSubtitle, { color: colors.mutedForeground }]}>
+                  {preferences.preferFewTransfers ? 'Aktarma sayısına göre sıralı' : 'Toplam süreye göre sıralı'}
+                </Text>
               </View>
               {plan.isFetching && <ActivityIndicator size="small" color={colors.accent} />}
             </View>
@@ -791,6 +820,28 @@ function PlannerScreen({
                 />
               ))
             : routeState}
+
+          {hasMoreJourneys && (
+            <Pressable
+              testID="button-show-more-journeys"
+              accessibilityRole="button"
+              accessibilityLabel="Daha fazla rota seçeneği göster"
+              disabled={plan.isFetching}
+              onPress={loadMoreJourneys}
+              style={({ pressed }) => [
+                styles.moreOptionsButton,
+                { borderColor: colors.border, backgroundColor: colors.card },
+                pressed && styles.pressed,
+              ]}
+            >
+              <Text style={[styles.moreOptionsText, { color: colors.primary }]}>
+                {plan.isFetching ? 'Diğer seçenekler aranıyor…' : 'Daha fazla seçenek göster'}
+              </Text>
+              {plan.isFetching
+                ? <ActivityIndicator size="small" color={colors.primary} />
+                : <Ionicons name="chevron-down-outline" size={17} color={colors.primary} />}
+            </Pressable>
+          )}
 
           {!!plan.data?.notice && journeys.length > 0 && (
             <Text style={[styles.notice, { color: colors.mutedForeground }]}>{plan.data.notice}</Text>
@@ -1220,6 +1271,8 @@ const styles = StyleSheet.create({
   adPrivacyButton: { minHeight: 46, marginTop: 12, paddingHorizontal: 12, borderWidth: 1, borderRadius: 12, flexDirection: 'row', alignItems: 'center', gap: 9 },
   adPrivacyButtonText: { flex: 1, fontSize: 12, fontFamily: 'BricolageGrotesque_700Bold' },
   settingsFootnote: { marginTop: 10, fontSize: 10, lineHeight: 14 },
+  moreOptionsButton: { minHeight: 44, marginTop: 10, marginBottom: 4, borderWidth: StyleSheet.hairlineWidth, borderRadius: 13, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  moreOptionsText: { fontSize: 13, fontFamily: 'BricolageGrotesque_700Bold' },
   mapAttribution: { position: 'absolute', left: 10, paddingHorizontal: 7, paddingVertical: 4, borderRadius: 7, overflow: 'hidden', fontSize: 9 },
   pressed: { opacity: 0.65 },
 });

@@ -477,7 +477,9 @@ export const SearchPlacesResponse = zod.object({
  * Güzergâh yürüyüş ve araç adımlarından (`legs`) oluşur; her araç adımında hat, yön, biniş/iniş durağı,
  * saatler ve aktarmada beklenecek süre vardır. Aktarmalarda yakındaki duraklar arasında en çok 250 m yürünür
  * ve araçtan inip başka araca binmek için en az 2 dakika ayrılır.
- * En fazla 3 farklı güzergâh (varsa) varış saatine göre sıralanır; aynı hat/durak dizilimi ikinci kez gösterilmez.
+ * Varsayılan olarak 3 farklı güzergâh döner. Daha fazla seçenek istendiğinde `journeyLimit` artırılır;
+ * kullanılabilir ek güzergâh varsa `hasMore` true olur. En fazla 9 farklı güzergâh üretilir ve
+ * aktarma/süre tercihine göre sıralanır; aynı hat/durak dizilimi ikinci kez gösterilmez.
  * Seçenekler karta dokunularak ayrıntılı açılabilir. Her iki nokta 2 km'den yakınsa ve uygunsa yürüyüş
  * seçeneği de eklenir. Aktarmalar yalnızca bu veri setindeki hatlarla yapılır (İDO, Turyol ve Dentur yok).
  * @summary İki nokta arası aktarmalı en erken varış güzergâhı
@@ -502,6 +504,13 @@ export const planJourneyQueryMaxTransfersDefault = 3;
 export const planJourneyQueryMaxTransfersMin = 0;
 export const planJourneyQueryMaxTransfersMax = 4;
 
+export const planJourneyQueryJourneyLimitDefault = 3;
+export const planJourneyQueryJourneyLimitMin = 3;
+export const planJourneyQueryJourneyLimitMax = 9;
+
+export const planJourneyQueryGeometryJourneyIndexMin = -1;
+export const planJourneyQueryGeometryJourneyIndexMax = 8;
+
 export const planJourneyQueryIncludeMetrobusDefault = true;
 export const planJourneyQueryIncludeMetroDefault = true;
 export const planJourneyQueryIncludeBusDefault = true;
@@ -517,6 +526,8 @@ export const PlanJourneyQueryParams = zod.object({
   "toName": zod.coerce.string().max(planJourneyQueryToNameMax).optional().describe('Varış noktasının görünen adı (yanıtta aynen döner)'),
   "at": zod.coerce.string().optional().describe('Yola çıkış anı (ISO 8601). Saat dilimi yazılmazsa İstanbul saati kabul edilir. Varsayılan: şimdi.\n'),
   "maxTransfers": zod.coerce.number().int().min(planJourneyQueryMaxTransfersMin).max(planJourneyQueryMaxTransfersMax).default(planJourneyQueryMaxTransfersDefault).describe('En fazla kaç aktarma yapılabileceği'),
+  "journeyLimit": zod.coerce.number().int().min(planJourneyQueryJourneyLimitMin).max(planJourneyQueryJourneyLimitMax).default(planJourneyQueryJourneyLimitDefault).describe('Döndürülecek seçenek sayısı (ilk istekte 3, daha fazlası istenirse kademeli artırılır)'),
+  "geometryJourneyIndex": zod.coerce.number().int().min(planJourneyQueryGeometryJourneyIndexMin).max(planJourneyQueryGeometryJourneyIndexMax).optional().describe('Yalnızca bu listedeki seçili rotanın İETT yol çizgisini hesapla; -1 tümünü atlar'),
   "includeMetrobus": zod.coerce.boolean().default(planJourneyQueryIncludeMetrobusDefault).describe('Metrobüs hatlarını rota hesabına dahil et'),
   "includeMetro": zod.coerce.boolean().default(planJourneyQueryIncludeMetroDefault).describe('Metro İstanbul metro, tramvay, füniküler ve teleferik hatlarını dahil et'),
   "includeBus": zod.coerce.boolean().default(planJourneyQueryIncludeBusDefault).describe('Metrobüs dışındaki İETT otobüs hatlarını dahil et'),
@@ -524,7 +535,7 @@ export const PlanJourneyQueryParams = zod.object({
   "preferFewTransfers": zod.coerce.boolean().default(planJourneyQueryPreferFewTransfersDefault).describe('Açık olduğunda rotaları önce aktarma sayısına, kapalı olduğunda toplam süreye göre sırala')
 })
 
-export const planJourneyResponseJourneysMax = 3;
+export const planJourneyResponseJourneysMax = 9;
 
 
 
@@ -541,6 +552,7 @@ export const PlanJourneyResponse = zod.object({
 }),
   "requestedAt": zod.string(),
   "notice": zod.string().nullable(),
+  "hasMore": zod.boolean().describe('İstenen sayıdan daha fazla benzersiz rota olup olmadığı'),
   "journeys": zod.array(zod.object({
   "departureTime": zod.string().describe('Başlangıç noktasından yola çıkış saati (HH:MM)'),
   "arrivalTime": zod.string().describe('Varış noktasına ulaşma saati (HH:MM)'),

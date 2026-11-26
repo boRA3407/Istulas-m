@@ -6,7 +6,7 @@ import {
   type Place,
 } from '@workspace/api-client-react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { ArrowUpDown, ChevronUp, Info, MapPinned, RotateCw, Route as RouteIcon, WifiOff } from 'lucide-react';
+import { ArrowUpDown, ChevronDown, ChevronUp, Info, MapPinned, RotateCw, Route as RouteIcon, WifiOff } from 'lucide-react';
 import { JourneyCard } from '@/components/journey-card';
 import { PlaceSearch } from '@/components/place-search';
 import { RouteMap } from '@/components/route-map';
@@ -88,6 +88,7 @@ export default function Planner() {
   const [to, setTo] = useState<Place | null>(null);
   const [selected, setSelected] = useState<number | null>(null);
   const [expanded, setExpanded] = useState(true);
+  const [journeyLimit, setJourneyLimit] = useState(3);
 
   const same = !!from && !!to && from.latitude === to.latitude && from.longitude === to.longitude;
   const params = {
@@ -98,19 +99,27 @@ export default function Planner() {
     fromName: from?.name ?? '',
     toName: to?.name ?? '',
     maxTransfers: 3,
+    journeyLimit,
+    geometryJourneyIndex: selected ?? -1,
   };
   const plan = usePlanJourney(params, {
     query: {
       enabled: !!from && !!to && !same,
       queryKey: getPlanJourneyQueryKey(params),
+      placeholderData: (previousData) => previousData,
       refetchInterval: 60_000,
     },
   });
 
   useEffect(() => setSelected(null), [from?.id, to?.id]);
+  useEffect(() => {
+    setJourneyLimit(3);
+    setSelected(null);
+  }, [from?.id, to?.id]);
 
   const data = from && to && !same ? plan.data : undefined;
   const journeys = data?.journeys ?? [];
+  const hasMoreJourneys = data?.hasMore ?? false;
   const anyEstimated = journeys.some((journey) => journey.legs.some((leg) => leg.estimated));
   const swap = () => {
     setFrom(to);
@@ -166,7 +175,7 @@ export default function Planner() {
       <div className="space-y-2">
         <div className="flex items-center justify-between px-1 pb-1">
           <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground" data-testid="text-option-count">
-            {journeys.length} rota · az aktarma öncelikli
+            {journeys.length} rota · süreye göre sıralı
           </div>
           {plan.isFetching && <RotateCw className="h-3 w-3 animate-spin text-muted-foreground" />}
         </div>
@@ -179,6 +188,20 @@ export default function Planner() {
             onSelect={() => setSelected((current) => current === index ? null : index)}
           />
         ))}
+        {hasMoreJourneys && (
+          <button
+            data-testid="button-show-more-journeys"
+            disabled={plan.isFetching}
+            onClick={() => {
+              setSelected(null);
+              setJourneyLimit((current) => Math.min(current + 3, 9));
+            }}
+            className="flex w-full items-center justify-center gap-2 rounded-xl border border-border bg-card px-4 py-3 text-sm font-semibold text-primary transition hover:border-primary active:scale-[0.99]"
+          >
+            {plan.isFetching ? 'Diğer seçenekler aranıyor…' : 'Daha fazla seçenek göster'}
+            <ChevronDown className="h-4 w-4" />
+          </button>
+        )}
         {data.notice && <div className="rounded-lg bg-secondary/70 p-2.5 text-xs text-secondary-foreground" data-testid="text-notice">{data.notice}</div>}
         {anyEstimated && (
           <div className="px-1 text-[11px] text-muted-foreground" data-testid="text-estimated-note">

@@ -56,6 +56,18 @@ at?: string;
  */
 maxTransfers?: number;
 /**
+ * Döndürülecek seçenek sayısı (ilk istekte 3, daha fazlası istenirse kademeli artırılır)
+ * @minimum 3
+ * @maximum 9
+ */
+journeyLimit?: number;
+/**
+ * Yalnızca bu listedeki seçili rotanın İETT yol çizgisini hesapla; -1 tümünü atlar
+ * @minimum -1
+ * @maximum 8
+ */
+geometryJourneyIndex?: number;
+/**
  * Metrobüs hatlarını rota hesabına dahil et
  */
 includeMetrobus?: boolean;

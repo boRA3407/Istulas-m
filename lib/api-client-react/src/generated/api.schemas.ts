@@ -527,7 +527,9 @@ export interface JourneyPlan {
   requestedAt: string;
   /** @nullable */
   notice: string | null;
-  /** @maxItems 3 */
+  /** İstenen sayıdan daha fazla benzersiz rota olup olmadığı */
+  hasMore: boolean;
+  /** @maxItems 9 */
   journeys: Journey[];
 }
 
@@ -757,6 +759,18 @@ at?: string;
  * @maximum 4
  */
 maxTransfers?: number;
+/**
+ * Döndürülecek seçenek sayısı (ilk istekte 3, daha fazlası istenirse kademeli artırılır)
+ * @minimum 3
+ * @maximum 9
+ */
+journeyLimit?: number;
+/**
+ * Yalnızca bu listedeki seçili rotanın İETT yol çizgisini hesapla; -1 tümünü atlar
+ * @minimum -1
+ * @maximum 8
+ */
+geometryJourneyIndex?: number;
 /**
  * Metrobüs hatlarını rota hesabına dahil et
  */

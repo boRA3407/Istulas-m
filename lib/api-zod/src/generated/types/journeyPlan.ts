@@ -18,6 +18,8 @@ export interface JourneyPlan {
   requestedAt: string;
   /** @nullable */
   notice: string | null;
-  /** @maxItems 3 */
+  /** İstenen sayıdan daha fazla benzersiz rota olup olmadığı */
+  hasMore: boolean;
+  /** @maxItems 9 */
   journeys: Journey[];
 }
