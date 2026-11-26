@@ -19,6 +19,8 @@ const ACCESS_RADIUS_FAR = 1200;
 const TRANSFER_RADIUS = 250;
 /** Bilinen istasyon bağlantıları, genel 250 m sınırının dışındaysa da kullanılır. */
 const EXPLICIT_INTERCHANGE_LINKS = [
+  // M2 ile M6, Levent istasyonunda yaya bağlantısıyla aktarma yapar.
+  ["MET-28", "MET-138"],
   // M4 ÜNALAN ile Metrobüsün iki yönündeki UZUNÇAYIR peronları.
   ["MET-4", "900031"],
   ["MET-4", "900032"],
