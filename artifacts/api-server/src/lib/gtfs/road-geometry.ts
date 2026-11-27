@@ -2,7 +2,7 @@ import { compareJourneys, walkingMinutes, type GeometryStatus, type JourneyCoord
 import { logger } from "../logger";
 
 type RouterProfile = "routed-car" | "routed-foot";
-type RoutedGeometry = { coordinates: JourneyCoordinate[]; distanceMeters: number };
+type RoutedGeometry = { coordinates: JourneyCoordinate[]; distanceMeters: number; includesFerry?: boolean };
 type GeometryCacheEntry = { expiresAt: number; geometry: RoutedGeometry | null };
 
 const CACHE_MAX = 500;
@@ -13,7 +13,7 @@ const MIN_REQUEST_INTERVAL_MS = 1_000;
 const MAX_OSRM_WAYPOINTS_PER_REQUEST = 25;
 const MAX_VALHALLA_WAYPOINTS_PER_REQUEST = 10;
 const VALHALLA_ENDPOINT = "https://valhalla1.openstreetmap.de/route";
-const ROUTING_VERSION = "distance-major-roads-v2";
+const ROUTING_VERSION = "distance-major-roads-walk-ferry-v3";
 
 const geometryCache = new Map<string, GeometryCacheEntry>();
 const inflight = new Map<string, Promise<RoutedGeometry | null>>();
@@ -36,7 +36,7 @@ function remember(key: string, geometry: RoutedGeometry | null) {
     geometryCache.delete(oldest);
   }
   geometryCache.set(key, {
-    expiresAt: Date.now() + (geometry ? CACHE_TTL_MS : FAILURE_TTL_MS),
+    expiresAt: Date.now() + (geometry && !geometry.includesFerry ? CACHE_TTL_MS : FAILURE_TTL_MS),
     geometry,
   });
 }
@@ -159,7 +159,8 @@ async function routeWithValhalla(points: JourneyCoordinate[]): Promise<RoutedGeo
 
 async function routeWithOsrm(profile: RouterProfile, points: JourneyCoordinate[]): Promise<RoutedGeometry> {
   const coordinates = points.map((point) => `${point.longitude},${point.latitude}`).join(";");
-  const url = `https://routing.openstreetmap.de/${profile}/route/v1/driving/${coordinates}?overview=full&geometries=geojson&steps=false&alternatives=false&continue_straight=true`;
+  const includeSteps = profile === "routed-foot";
+  const url = `https://routing.openstreetmap.de/${profile}/route/v1/driving/${coordinates}?overview=full&geometries=geojson&steps=${includeSteps}&alternatives=false&continue_straight=true`;
   const response = await fetch(url, {
     headers: { Accept: "application/json", "User-Agent": "IETT-Rota/1.0" },
     signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
@@ -167,10 +168,16 @@ async function routeWithOsrm(profile: RouterProfile, points: JourneyCoordinate[]
   if (!response.ok) throw new Error(`OSM routing returned ${response.status}`);
   const data = await response.json() as {
     code?: string;
-    routes?: Array<{ distance?: number; geometry?: { coordinates?: unknown[] } }>;
+    routes?: Array<{
+      distance?: number;
+      geometry?: { coordinates?: unknown[] };
+      legs?: Array<{ steps?: Array<{ mode?: string }> }>;
+    }>;
   };
   const route = data.routes?.find((candidate) =>
     Number.isFinite(candidate.distance) && Array.isArray(candidate.geometry?.coordinates));
+  const includesFerry = profile === "routed-foot"
+    && route?.legs?.some((leg) => leg.steps?.some((step) => step.mode === "ferry")) === true;
   const rawCoordinates = route?.geometry?.coordinates;
   const distanceMeters = route?.distance;
   if (data.code !== "Ok" || !Array.isArray(rawCoordinates)) {
@@ -187,7 +194,7 @@ async function routeWithOsrm(profile: RouterProfile, points: JourneyCoordinate[]
   if (result.length < 2 || typeof distanceMeters !== "number" || !Number.isFinite(distanceMeters)) {
     throw new Error("OSM routing returned incomplete geometry");
   }
-  return { coordinates: result, distanceMeters };
+  return { coordinates: result, distanceMeters, ...(includesFerry ? { includesFerry: true } : {}) };
 }
 
 async function routeChunk(profile: RouterProfile, points: JourneyCoordinate[]): Promise<RoutedGeometry> {
@@ -218,16 +225,20 @@ async function routeOrderedStops(profile: RouterProfile, points: JourneyCoordina
 
   const combined: JourneyCoordinate[] = [];
   let distanceMeters = 0;
+  let includesFerry = false;
   const maxWaypoints = profile === "routed-car"
     ? MAX_VALHALLA_WAYPOINTS_PER_REQUEST
     : MAX_OSRM_WAYPOINTS_PER_REQUEST;
   for (let start = 0; start < uniquePoints.length - 1; start += maxWaypoints - 1) {
     const chunk = uniquePoints.slice(start, start + maxWaypoints);
     const routed = await routeChunk(profile, chunk);
+    includesFerry ||= routed.includesFerry === true;
     combined.push(...(combined.length ? routed.coordinates.slice(1) : routed.coordinates));
     distanceMeters += routed.distanceMeters;
   }
-  return combined.length >= 2 ? { coordinates: combined, distanceMeters } : null;
+  return combined.length >= 2
+    ? { coordinates: combined, distanceMeters, ...(includesFerry ? { includesFerry: true } : {}) }
+    : null;
 }
 
 function getRoadGeometry(profile: RouterProfile, points: JourneyCoordinate[]): Promise<RoutedGeometry | null> {
@@ -364,7 +375,12 @@ export async function addRoadGeometry(
   preferFewTransfers = false,
   geometryJourneyIndex?: number,
 ): Promise<void> {
-  const pending: Array<{ leg: JourneyLeg; geometry: Promise<RoutedGeometry | null> }> = [];
+  const pending: Array<{
+    journey: JourneyResult["journeys"][number];
+    leg: JourneyLeg;
+    geometry: Promise<RoutedGeometry | null>;
+  }> = [];
+  const journeysWithFerryWalks = new Set<JourneyResult["journeys"][number]>();
 
   for (const [journeyIndex, journey] of result.journeys.entries()) {
     for (const leg of journey.legs) {
@@ -393,14 +409,23 @@ export async function addRoadGeometry(
       leg.roadGeometryPaths = null;
       if (leg.type === "transit") leg.geometryStatus = "stops";
       pending.push({
+        journey,
         leg,
         geometry: getRoadGeometry(profile, points.map(({ latitude, longitude }) => ({ latitude, longitude }))),
       });
     }
   }
 
-  await Promise.all(pending.map(async ({ leg, geometry }) => {
+  await Promise.all(pending.map(async ({ journey, leg, geometry }) => {
     const routed = await geometry;
+    if (leg.type === "walk" && routed?.includesFerry) {
+      journeysWithFerryWalks.add(journey);
+      logger.warn(
+        { from: leg.from.name, to: leg.to.name },
+        "Walking route requires a ferry; discarding the itinerary instead of drawing it as a walk",
+      );
+      return;
+    }
     if (routed && routed.coordinates.length >= 2) {
       leg.roadGeometry = routed.coordinates;
       leg.geometryStatus = "routed";
@@ -410,6 +435,10 @@ export async function addRoadGeometry(
       }
     }
   }));
+
+  if (journeysWithFerryWalks.size > 0) {
+    result.journeys = result.journeys.filter((journey) => !journeysWithFerryWalks.has(journey));
+  }
 
   for (const journey of result.journeys) {
     const seenBusEdges = new Set<string>();

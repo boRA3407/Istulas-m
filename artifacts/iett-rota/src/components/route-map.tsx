@@ -23,6 +23,16 @@ const midIcon = L.divIcon({ className: 'stop-pin', html: '<div class="pin-mid"><
 const A_ICON = endIcon('a');
 const B_ICON = endIcon('b');
 
+function linesForLeg(leg: Journey['legs'][number]) {
+  if (leg.type === 'walk') {
+    return leg.geometryStatus === 'routed' && leg.roadGeometry?.length ? [leg.roadGeometry] : [];
+  }
+  if (leg.type === 'transit' && leg.mode === 'bus' && leg.roadGeometryPaths !== null) {
+    return leg.roadGeometryPaths;
+  }
+  return [leg.path];
+}
+
 function Fitter({ points, single }: { points: [number, number][]; single: [number, number] | null }) {
   const map = useMap();
   const key = points.map((p) => p.join(',')).join('|');
@@ -59,12 +69,8 @@ export function RouteMap({
     const pts: [number, number][] = [];
     if (from) pts.push([from.latitude, from.longitude]);
     if (to) pts.push([to.latitude, to.longitude]);
-    selected?.legs.forEach((leg) => {
-      const paths = leg.type === 'transit' && leg.mode === 'bus' && leg.roadGeometryPaths !== null
-        ? leg.roadGeometryPaths
-        : [leg.path];
-      paths.forEach((path) => path.forEach((point) => pts.push([point.latitude, point.longitude])));
-    });
+    selected?.legs.forEach((leg) => linesForLeg(leg).forEach((path) =>
+      path.forEach((point) => pts.push([point.latitude, point.longitude]))));
     return pts;
   }, [from, to, selected]);
   const single = from && !to ? ([from.latitude, from.longitude] as [number, number]) : to && !from ? ([to.latitude, to.longitude] as [number, number]) : null;
@@ -79,9 +85,7 @@ export function RouteMap({
       {selected && (
         <>
           {selected.legs.map((leg, index) => {
-            const paths = leg.type === 'transit' && leg.mode === 'bus' && leg.roadGeometryPaths !== null
-              ? leg.roadGeometryPaths
-              : [leg.path];
+            const paths = linesForLeg(leg);
             const color = leg.type === 'walk' ? 'hsl(198 78% 20%)' : MODE_INFO[leg.mode ?? 'bus'].color;
             return (
               <Fragment key={`leg-${selectedIndex}-${index}`}>
