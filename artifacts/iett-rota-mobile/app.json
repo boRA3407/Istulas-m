@@ -33,7 +33,13 @@
           "androidAppId": "ca-app-pub-3940256099942544~3347511713",
           "iosAppId": "ca-app-pub-6078064983500043~4203524684",
           "delayAppMeasurementInit": true,
-          "userTrackingUsageDescription": "Reklamları kişiselleştirmek ve ölçmek için izin istenebilir. İzin vermezseniz kişiselleştirilmemiş reklamlar gösterilebilir."
+          "userTrackingUsageDescription": "Your device identifier may be used to personalize and measure ads. If you decline, non-personalized ads may still be shown. / Reklamları kişiselleştirmek ve ölçmek için cihaz kimliğiniz kullanılabilir. İzin vermezseniz kişiselleştirilmemiş reklamlar gösterilebilir."
+        }
+      ],
+      [
+        "expo-tracking-transparency",
+        {
+          "userTrackingPermission": "Your device identifier may be used to personalize and measure ads. If you decline, non-personalized ads may still be shown. / Reklamları kişiselleştirmek ve ölçmek için cihaz kimliğiniz kullanılabilir. İzin vermezseniz kişiselleştirilmemiş reklamlar gösterilebilir."
         }
       ]
     ],

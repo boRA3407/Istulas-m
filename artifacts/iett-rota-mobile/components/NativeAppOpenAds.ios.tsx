@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
+  getTrackingPermissionsAsync,
+  requestTrackingPermissionsAsync,
+} from 'expo-tracking-transparency';
+import {
   AdsConsent,
   AdsConsentPrivacyOptionsRequirementStatus,
   MobileAds,
@@ -75,6 +79,12 @@ export function NativeAppOpenAds({
       eligibleForAds.current = launchCount > AD_FREE_STARTUPS;
 
       try {
+        const trackingPermission = await getTrackingPermissionsAsync();
+        if (trackingPermission.status === 'undetermined') {
+          await requestTrackingPermissionsAsync();
+        }
+        if (cancelled) return;
+
         const consentInfo = await AdsConsent.gatherConsent();
         if (cancelled) return;
 
