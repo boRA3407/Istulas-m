@@ -59,7 +59,12 @@ export function RouteMap({
     const pts: [number, number][] = [];
     if (from) pts.push([from.latitude, from.longitude]);
     if (to) pts.push([to.latitude, to.longitude]);
-    selected?.legs.forEach((leg) => leg.path.forEach((point) => pts.push([point.latitude, point.longitude])));
+    selected?.legs.forEach((leg) => {
+      const paths = leg.type === 'transit' && leg.mode === 'bus' && leg.roadGeometryPaths !== null
+        ? leg.roadGeometryPaths
+        : [leg.path];
+      paths.forEach((path) => path.forEach((point) => pts.push([point.latitude, point.longitude])));
+    });
     return pts;
   }, [from, to, selected]);
   const single = from && !to ? ([from.latitude, from.longitude] as [number, number]) : to && !from ? ([to.latitude, to.longitude] as [number, number]) : null;
@@ -74,25 +79,34 @@ export function RouteMap({
       {selected && (
         <>
           {selected.legs.map((leg, index) => {
-            const positions = leg.path.map((point) => [point.latitude, point.longitude] as [number, number]);
+            const paths = leg.type === 'transit' && leg.mode === 'bus' && leg.roadGeometryPaths !== null
+              ? leg.roadGeometryPaths
+              : [leg.path];
             const color = leg.type === 'walk' ? 'hsl(198 78% 20%)' : MODE_INFO[leg.mode ?? 'bus'].color;
             return (
               <Fragment key={`leg-${selectedIndex}-${index}`}>
-                <Polyline
-                  positions={positions}
-                  pathOptions={{ color: 'hsl(44 60% 97%)', weight: leg.type === 'walk' ? 7 : 10, opacity: 0.95, lineCap: 'round', lineJoin: 'round' }}
-                />
-                <Polyline
-                  positions={positions}
-                  pathOptions={{
-                    color,
-                    weight: leg.type === 'walk' ? 4 : 6,
-                    opacity: 1,
-                    lineCap: 'round',
-                    lineJoin: 'round',
-                    ...(leg.type === 'walk' ? { className: 'route-dash' } : {}),
-                  }}
-                />
+                {paths.map((path, pathIndex) => {
+                  const positions = path.map((point) => [point.latitude, point.longitude] as [number, number]);
+                  return positions.length > 1 ? (
+                    <Fragment key={`leg-${selectedIndex}-${index}-path-${pathIndex}`}>
+                      <Polyline
+                        positions={positions}
+                        pathOptions={{ color: 'hsl(44 60% 97%)', weight: leg.type === 'walk' ? 7 : 10, opacity: 0.95, lineCap: 'round', lineJoin: 'round' }}
+                      />
+                      <Polyline
+                        positions={positions}
+                        pathOptions={{
+                          color,
+                          weight: leg.type === 'walk' ? 4 : 6,
+                          opacity: 1,
+                          lineCap: 'round',
+                          lineJoin: 'round',
+                          ...(leg.type === 'walk' ? { className: 'route-dash' } : {}),
+                        }}
+                      />
+                    </Fragment>
+                  ) : null;
+                })}
                 {leg.type === 'transit' && (
                   <>
                     <Marker position={[leg.from.latitude, leg.from.longitude]} icon={boardIcon} zIndexOffset={500}>

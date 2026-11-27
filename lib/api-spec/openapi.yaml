@@ -1482,6 +1482,13 @@ components:
           description: Otobüs/metrobüs durak sırasına göre yol ağından üretilen yaklaşık çizgi
           items:
             $ref: "#/components/schemas/JourneyCoordinate"
+        roadGeometryPaths:
+          type: ["array", "null"]
+          description: Tekrarlanan otobüs yolu parçaları çıkarıldıktan sonra haritada çizilecek ayrı ve kesintisiz çizgiler
+          items:
+            type: array
+            items:
+              $ref: "#/components/schemas/JourneyCoordinate"
         geometryStatus:
           type: string
           enum: [routed, stops, not_applicable]
@@ -1506,6 +1513,7 @@ components:
         - stopCount
         - path
         - roadGeometry
+        - roadGeometryPaths
         - geometryStatus
     Journey:
       type: object

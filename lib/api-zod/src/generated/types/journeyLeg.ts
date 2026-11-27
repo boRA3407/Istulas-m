@@ -62,6 +62,11 @@ export interface JourneyLeg {
      * @nullable
      */
   roadGeometry: JourneyCoordinate[] | null;
+  /**
+     * Tekrarlanan otobüs yolu parçaları çıkarıldıktan sonra haritada çizilecek ayrı ve kesintisiz çizgiler
+     * @nullable
+     */
+  roadGeometryPaths: JourneyCoordinate[][] | null;
   /** Yol geometrisinin kaynağı; stops, yönlendirme bulunamadığında durakları birleştiren yedektir */
   geometryStatus: JourneyLegGeometryStatus;
 }

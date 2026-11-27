@@ -84,12 +84,13 @@ function isNearSelectedBusSection(vehicle: IettLiveVehicle, leg: JourneyLeg): bo
   return distanceToPolylineMeters(vehicle, coordinates) <= 800;
 }
 
-function mapPointsForLeg(leg: Journey['legs'][number]) {
+function mapLinesForLeg(leg: Journey['legs'][number]) {
   if (leg.type === 'walk') {
-    return leg.geometryStatus === 'routed' && leg.roadGeometry?.length ? leg.roadGeometry : [];
+    return leg.geometryStatus === 'routed' && leg.roadGeometry?.length ? [leg.roadGeometry] : [];
   }
-  if (leg.type === 'transit' && leg.mode === 'metrobus') return leg.path;
-  return leg.roadGeometry?.length ? leg.roadGeometry : leg.path;
+  if (leg.mode === 'metrobus') return [leg.path];
+  if (leg.mode === 'bus' && leg.roadGeometryPaths !== null) return leg.roadGeometryPaths;
+  return leg.roadGeometry?.length ? [leg.roadGeometry] : [leg.path];
 }
 
 const ISTANBUL_REGION = {
@@ -136,11 +137,10 @@ export function RouteMap({
   );
   const routePoints = useMemo<LatLng[]>(
     () => selected?.legs.flatMap((leg) => {
-      const points = mapPointsForLeg(leg);
-      return points.map((point) => ({
+      return mapLinesForLeg(leg).flatMap((points) => points.map((point) => ({
         latitude: point.latitude,
         longitude: point.longitude,
-      }));
+      })));
     }) ?? [],
     [selected],
   );
@@ -207,15 +207,15 @@ export function RouteMap({
           zIndex={1}
         />
         {selected?.legs.map((leg, index) => {
-          const points = mapPointsForLeg(leg);
-          const coordinates = points.map((point) => ({
+          const paths = mapLinesForLeg(leg);
+          const labelCoordinates = (paths[0] ?? []).map((point) => ({
             latitude: point.latitude,
             longitude: point.longitude,
           }));
           const color = leg.type === 'walk' ? colors.primary : MODE_INFO[leg.mode ?? 'bus'].color;
           const hasFurtherTransit = selected.legs.slice(index + 1).some((nextLeg) => nextLeg.type === 'transit');
           const nextWalk = selected.legs[index + 1]?.type === 'walk' ? selected.legs[index + 1] : null;
-          const walkLabelPoint = leg.type === 'walk' ? segmentMidpoint(coordinates) : null;
+          const walkLabelPoint = leg.type === 'walk' ? segmentMidpoint(labelCoordinates) : null;
           const hasTransitBefore = selected.legs.slice(0, index).some((previousLeg) => previousLeg.type === 'transit');
           const walkKind = hasTransitBefore && hasFurtherTransit
             ? 'Aktarma yürüyüşü'
@@ -224,15 +224,22 @@ export function RouteMap({
               : 'Başlangıç yürüyüşü';
           return (
             <Fragment key={`leg-${selectedIndex}-${index}`}>
-              {coordinates.length > 1 && (
-                <Polyline
-                  coordinates={coordinates}
-                  strokeColor={color}
-                  strokeWidth={leg.type === 'walk' ? 4 : 6}
-                  lineDashPattern={leg.type === 'walk' ? [6, 6] : undefined}
-                  onPress={onMapPress}
-                />
-              )}
+              {paths.map((points, pathIndex) => {
+                const coordinates = points.map((point) => ({
+                  latitude: point.latitude,
+                  longitude: point.longitude,
+                }));
+                return coordinates.length > 1 ? (
+                  <Polyline
+                    key={`leg-${selectedIndex}-${index}-path-${pathIndex}`}
+                    coordinates={coordinates}
+                    strokeColor={color}
+                    strokeWidth={leg.type === 'walk' ? 4 : 6}
+                    lineDashPattern={leg.type === 'walk' ? [6, 6] : undefined}
+                    onPress={onMapPress}
+                  />
+                ) : null;
+              })}
               {leg.type === 'walk' && walkLabelPoint && (
                 <Marker
                   coordinate={walkLabelPoint}

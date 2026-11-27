@@ -215,6 +215,7 @@ export interface JourneyLeg {
   stopCount: number | null;
   path: JourneyPoint[];
   roadGeometry: JourneyCoordinate[] | null;
+  roadGeometryPaths: JourneyCoordinate[][] | null;
   geometryStatus: GeometryStatus;
 }
 
@@ -448,6 +449,7 @@ function planJourneyCore(
           stopCount: null,
           path: [placePoint(from), placePoint(to)],
           roadGeometry: null,
+          roadGeometryPaths: null,
           geometryStatus: "not_applicable",
         },
       ],
@@ -736,6 +738,7 @@ function buildJourney(
         stopCount: null,
         path: [leg.from, leg.to],
         roadGeometry: null,
+        roadGeometryPaths: null,
         geometryStatus: "not_applicable",
       });
       prevEnd = endMs;
@@ -760,6 +763,7 @@ function buildJourney(
       stopCount: alightPos - boardPos,
       path: route.stops.slice(boardPos, alightPos + 1).map(stopPoint),
       roadGeometry: null,
+      roadGeometryPaths: null,
       geometryStatus: route.mode === "bus" ? "stops" : "not_applicable",
     });
     prevEnd = times.endMs;
@@ -816,6 +820,7 @@ export function toJourneyResponse(from: JourneyPlace, to: JourneyPlace, atMs: nu
         stopCount: l.stopCount,
         path: l.path,
         roadGeometry: l.roadGeometry,
+        roadGeometryPaths: l.roadGeometryPaths,
         geometryStatus: l.geometryStatus,
       })),
     })),

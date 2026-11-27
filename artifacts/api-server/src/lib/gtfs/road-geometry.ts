@@ -254,6 +254,57 @@ function getRoadGeometry(profile: RouterProfile, points: JourneyCoordinate[]): P
   return request;
 }
 
+function geometryPointKey(point: JourneyCoordinate): string {
+  return `${Math.round(point.latitude * 1_000_000)},${Math.round(point.longitude * 1_000_000)}`;
+}
+
+function roadEdgeKey(from: JourneyCoordinate, to: JourneyCoordinate): string | null {
+  const fromKey = geometryPointKey(from);
+  const toKey = geometryPointKey(to);
+  if (fromKey === toKey) return null;
+  return fromKey < toKey ? `${fromKey}|${toKey}` : `${toKey}|${fromKey}`;
+}
+
+/**
+ * Split a route into connected lines while emitting each undirected road segment only once.
+ * A shared set lets a journey avoid drawing the same bus-road segment again after a transfer.
+ */
+export function uniqueRoadGeometryPaths(
+  coordinates: JourneyCoordinate[],
+  seenEdges: Set<string>,
+): JourneyCoordinate[][] {
+  const paths: JourneyCoordinate[][] = [];
+  let current: JourneyCoordinate[] = [];
+  const flush = () => {
+    if (current.length > 1) paths.push(current);
+    current = [];
+  };
+
+  for (let index = 1; index < coordinates.length; index++) {
+    const from = coordinates[index - 1]!;
+    const to = coordinates[index]!;
+    const key = roadEdgeKey(from, to);
+    if (!key || seenEdges.has(key)) {
+      flush();
+      continue;
+    }
+    seenEdges.add(key);
+
+    const last = current[current.length - 1];
+    if (!last) {
+      current = [from, to];
+    } else if (geometryPointKey(last) === geometryPointKey(from)) {
+      current.push(to);
+    } else {
+      flush();
+      current = [from, to];
+    }
+  }
+
+  flush();
+  return paths;
+}
+
 function nextTransitLeg(legs: JourneyLeg[], startIndex: number): JourneyLeg | undefined {
   return legs.slice(startIndex + 1).find((leg) => leg.type === "transit");
 }
@@ -319,6 +370,7 @@ export async function addRoadGeometry(
     for (const leg of journey.legs) {
       if (leg.type === "transit" && geometryJourneyIndex !== undefined && journeyIndex !== geometryJourneyIndex) {
         leg.roadGeometry = null;
+        leg.roadGeometryPaths = null;
         leg.geometryStatus = leg.mode === "bus" ? "stops" : "not_applicable";
         continue;
       }
@@ -330,6 +382,7 @@ export async function addRoadGeometry(
         : leg.path;
       if (!profile || points.length < 2) {
         leg.roadGeometry = null;
+        leg.roadGeometryPaths = null;
         if (leg.type === "transit") {
           leg.geometryStatus = "not_applicable" satisfies GeometryStatus;
         }
@@ -337,6 +390,7 @@ export async function addRoadGeometry(
       }
 
       leg.roadGeometry = null;
+      leg.roadGeometryPaths = null;
       if (leg.type === "transit") leg.geometryStatus = "stops";
       pending.push({
         leg,
@@ -356,6 +410,15 @@ export async function addRoadGeometry(
       }
     }
   }));
+
+  for (const journey of result.journeys) {
+    const seenBusEdges = new Set<string>();
+    for (const leg of journey.legs) {
+      if (leg.type !== "transit" || leg.mode !== "bus") continue;
+      const coordinates = leg.roadGeometry ?? leg.path.map(({ latitude, longitude }) => ({ latitude, longitude }));
+      leg.roadGeometryPaths = uniqueRoadGeometryPaths(coordinates, seenBusEdges);
+    }
+  }
 
   for (const journey of result.journeys) refreshWalkTiming(journey);
   result.journeys.sort((left, right) => compareJourneys(left, right, preferFewTransfers));

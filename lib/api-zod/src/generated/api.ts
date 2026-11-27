@@ -606,6 +606,10 @@ export const PlanJourneyResponse = zod.object({
   "latitude": zod.number(),
   "longitude": zod.number()
 })).nullable().describe('Otobüs/metrobüs durak sırasına göre yol ağından üretilen yaklaşık çizgi'),
+  "roadGeometryPaths": zod.array(zod.array(zod.object({
+  "latitude": zod.number(),
+  "longitude": zod.number()
+}))).nullable().describe('Tekrarlanan otobüs yolu parçaları çıkarıldıktan sonra haritada çizilecek ayrı ve kesintisiz çizgiler'),
   "geometryStatus": zod.enum(['routed', 'stops', 'not_applicable']).describe('Yol geometrisinin kaynağı; stops, yönlendirme bulunamadığında durakları birleştiren yedektir')
 }).describe('Yürüyüş (`walk`) ya da tek bir araçla yolculuk (`transit`)'))
 })).max(planJourneyResponseJourneysMax)
