@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import type { Journey } from '@workspace/api-client-react';
 import { ArrowRight, ChevronDown, ChevronUp, Footprints, MapPin, Route as RouteIcon } from 'lucide-react';
 import { motion } from 'framer-motion';
@@ -10,8 +11,26 @@ function arrivalLabel(minutes: number) {
   return `${Math.floor(minutes / 60)} sa ${minutes % 60} dk sonra yola çık`;
 }
 
-function vehicleCountdown(minutes: number, mode?: string | null) {
+function useCurrentTimeMs() {
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNowMs(Date.now()), 15_000);
+    return () => clearInterval(timer);
+  }, []);
+  return nowMs;
+}
+
+export function vehicleCountdown(minutes: number, mode: string | null | undefined, startDateTime: string, nowMs: number) {
   if (mode === 'metrobus') return 'Şimdi gelecek';
+  if (mode === 'bus') {
+    const scheduledMs = Date.parse(startDateTime);
+    if (Number.isFinite(scheduledMs)) {
+      const minutesUntil = Math.ceil((scheduledMs - nowMs) / 60_000);
+      if (minutesUntil >= -2 && minutesUntil <= 3) return 'Şimdi gelecek';
+      if (minutesUntil > 3) return `${minutesUntil} dk sonra`;
+      return `${Math.floor((nowMs - scheduledMs) / 60_000)} dk önce`;
+    }
+  }
   return minutes <= 0 ? 'şimdi' : `${minutes} dk sonra`;
 }
 
@@ -31,6 +50,7 @@ export function JourneyCard({
   selected: boolean;
   onSelect: () => void;
 }) {
+  const nowMs = useCurrentTimeMs();
   const id = `journey-${index}`;
   const transitCount = journey.legs.filter((leg) => leg.type === 'transit').length;
   const firstVehicle = journey.legs.find((leg) => leg.type === 'transit');
@@ -73,7 +93,9 @@ export function JourneyCard({
             {firstVehicle.lineCode} · {MODE_INFO[firstVehicle.mode ?? 'bus'].label}
           </span>
           <span className="shrink-0 font-mono text-base font-extrabold tabular-nums">{firstVehicle.startTime}</span>
-          <span className="shrink-0 text-sm font-bold">{vehicleCountdown(firstVehicle.minutesUntilStart, firstVehicle.mode)}</span>
+          <span className="shrink-0 text-sm font-bold">
+            {vehicleCountdown(firstVehicle.minutesUntilStart, firstVehicle.mode, firstVehicle.startDateTime, nowMs)}
+          </span>
         </div>
       )}
       <div className="mt-1 flex items-center gap-x-3 gap-y-1 pl-1 text-[11px] text-muted-foreground">
@@ -140,7 +162,7 @@ export function JourneyCard({
                           ? leg.mode === 'metrobus'
                             ? 'Şimdi gelecek'
                             : leg.waitMinutes > 0 ? `${leg.waitMinutes} dk sonra gelir` : 'yürüyüşten sonra hemen'
-                          : vehicleCountdown(leg.minutesUntilStart, leg.mode)}
+                          : vehicleCountdown(leg.minutesUntilStart, leg.mode, leg.startDateTime, nowMs)}
                       </span>
                     </div>
                     <div className="text-base font-semibold">

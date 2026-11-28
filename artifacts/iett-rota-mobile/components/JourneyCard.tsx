@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
@@ -6,8 +7,26 @@ import { useColors } from '@/hooks/useColors';
 import { MODE_INFO } from '@/constants/modes';
 import { hasTramLogo, TransitModeIcon } from '@/components/TransitModeIcon';
 
-function countdown(minutes: number, mode?: string | null) {
+function useCurrentTimeMs() {
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNowMs(Date.now()), 15_000);
+    return () => clearInterval(timer);
+  }, []);
+  return nowMs;
+}
+
+export function countdown(minutes: number, mode: string | null | undefined, startDateTime: string, nowMs: number) {
   if (mode === 'metrobus') return 'Şimdi gelecek';
+  if (mode === 'bus') {
+    const scheduledMs = Date.parse(startDateTime);
+    if (Number.isFinite(scheduledMs)) {
+      const minutesUntil = Math.ceil((scheduledMs - nowMs) / 60_000);
+      if (minutesUntil >= -2 && minutesUntil <= 3) return 'Şimdi gelecek';
+      if (minutesUntil > 3) return `${minutesUntil} dk sonra`;
+      return `${Math.floor((nowMs - scheduledMs) / 60_000)} dk önce`;
+    }
+  }
   return minutes <= 0 ? 'Şimdi' : `${minutes} dk sonra`;
 }
 
@@ -28,6 +47,7 @@ export function JourneyCard({
   onSelect: () => void;
 }) {
   const colors = useColors();
+  const nowMs = useCurrentTimeMs();
   const firstVehicle = journey.legs.find((leg) => leg.type === 'transit');
   const vehicleCount = journey.legs.filter((leg) => leg.type === 'transit').length;
   const firstMode = firstVehicle?.mode ?? 'bus';
@@ -89,7 +109,7 @@ export function JourneyCard({
           </View>
           <Text style={[styles.nextTime, { color: colors.destructive, fontFamily: 'JetBrainsMono_700Bold' }]}>{firstVehicle.startTime}</Text>
           <Text style={[styles.nextCountdown, { color: colors.destructive }]}>
-            {countdown(firstVehicle.minutesUntilStart, firstVehicle.mode)}
+            {countdown(firstVehicle.minutesUntilStart, firstVehicle.mode, firstVehicle.startDateTime, nowMs)}
           </Text>
         </View>
       )}
@@ -170,7 +190,7 @@ export function JourneyCard({
                         ? leg.mode === 'metrobus'
                           ? 'Şimdi gelecek'
                           : leg.waitMinutes > 0 ? `${leg.waitMinutes} dk bekleme` : 'hemen'
-                        : countdown(leg.minutesUntilStart, leg.mode)}
+                        : countdown(leg.minutesUntilStart, leg.mode, leg.startDateTime, nowMs)}
                     </Text>
                   </View>
                   <Text style={[styles.boardText, { color: colors.foreground }]}>Bin: {leg.from.name}</Text>
