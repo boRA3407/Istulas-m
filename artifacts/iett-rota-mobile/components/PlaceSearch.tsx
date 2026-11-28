@@ -161,7 +161,9 @@ export function PlaceSearch({
           )}
           {!isError && !isFetching && data && items.length === 0 && (
             <Text style={[styles.emptyText, { color: colors.mutedForeground }]}>
-              “{query}” için yer veya durak bulunamadı.
+              {includePlaces
+                ? `“${query}” için mekân veya durak bulunamadı. Mekân OpenStreetMap’te kayıtlı olmayabilir.`
+                : `“${query}” adlı durak bulunamadı.`}
             </Text>
           )}
           {items.length > 0 && (

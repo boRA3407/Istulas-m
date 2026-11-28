@@ -153,6 +153,7 @@ const CACHE_TTL_MS = 6 * 3600_000;
 const CACHE_MAX = 500;
 const REQUEST_TIMEOUT_MS = 6000;
 const MAX_QUEUE = 4;
+const AREA_SEARCH_RADIUS_METERS = 5_000;
 
 interface NominatimResult {
   place_id: number;
@@ -190,12 +191,12 @@ function toPlace(r: NominatimResult): PlaceItem {
   };
 }
 
-async function fetchNominatim(query: string): Promise<PlaceItem[]> {
+async function fetchNominatim(query: string, viewbox = ISTANBUL_VIEWBOX): Promise<PlaceItem[]> {
   const url = new URL(NOMINATIM_URL);
   url.search = new URLSearchParams({
     q: query,
     format: "jsonv2",
-    viewbox: ISTANBUL_VIEWBOX,
+    viewbox,
     bounded: "1",
     countrycodes: "tr",
     "accept-language": "tr",
@@ -219,7 +220,7 @@ async function fetchNominatim(query: string): Promise<PlaceItem[]> {
 }
 
 /** Nominatim isteklerini sırayla ve en az 1,1 sn arayla gönderir. */
-function throttled(query: string): Promise<PlaceItem[]> {
+function throttled(query: string, viewbox: string): Promise<PlaceItem[]> {
   if (queueLength >= MAX_QUEUE) return Promise.reject(new Error("Yer araması şu an çok yoğun."));
   queueLength++;
   const run = chain.then(async () => {
@@ -227,7 +228,7 @@ function throttled(query: string): Promise<PlaceItem[]> {
       const wait = lastRequestAt + MIN_INTERVAL_MS - Date.now();
       if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
       lastRequestAt = Date.now();
-      return await fetchNominatim(query);
+      return await fetchNominatim(query, viewbox);
     } finally {
       queueLength--;
     }
@@ -236,13 +237,13 @@ function throttled(query: string): Promise<PlaceItem[]> {
   return run;
 }
 
-async function searchPlacesOnline(query: string): Promise<PlaceItem[]> {
-  const key = foldTr(query);
+async function searchPlacesOnline(query: string, viewbox = ISTANBUL_VIEWBOX): Promise<PlaceItem[]> {
+  const key = `${foldTr(query)}|${viewbox}`;
   const hit = cache.get(key);
   if (hit && Date.now() - hit.at < CACHE_TTL_MS) return hit.items;
   const pending = inflight.get(key);
   if (pending) return pending;
-  const promise = throttled(query)
+  const promise = throttled(query, viewbox)
     .then((items) => {
       if (cache.size >= CACHE_MAX) cache.delete(cache.keys().next().value!);
       cache.set(key, { at: Date.now(), items });
@@ -251,6 +252,72 @@ async function searchPlacesOnline(query: string): Promise<PlaceItem[]> {
     .finally(() => inflight.delete(key));
   inflight.set(key, promise);
   return promise;
+}
+
+function exactStopAreaAnchor(query: string): { latitude: number; longitude: number } | null {
+  const ds = loadDataset();
+  const compactQuery = foldTr(query).replace(/\s+/g, "");
+  if (compactQuery.length < 4) return null;
+  const matchingStops = ds.stops.filter(
+    (stop) => stop.folded.replace(/\s+/g, "") === compactQuery,
+  );
+  matchingStops.sort((a, b) => Number(STATION_MODES.has(b.mode)) - Number(STATION_MODES.has(a.mode)));
+  const stop = matchingStops[0];
+  return stop ? { latitude: stop.latitude, longitude: stop.longitude } : null;
+}
+
+function localViewbox(latitude: number, longitude: number, radiusMeters = 8_000): string {
+  const latitudeDelta = radiusMeters / 111_320;
+  const longitudeDelta = radiusMeters / (111_320 * Math.cos((latitude * Math.PI) / 180));
+  return [
+    longitude - longitudeDelta,
+    latitude + latitudeDelta,
+    longitude + longitudeDelta,
+    latitude - latitudeDelta,
+  ].join(",");
+}
+
+async function searchVenueNearStopArea(query: string): Promise<PlaceItem[]> {
+  const words = query.trim().split(/\s+/).filter(Boolean);
+  if (words.length < 2) return [];
+
+  const candidates: Array<{ area: string; venue: string }> = [];
+  const maxAreaWords = Math.min(2, words.length - 1);
+  for (let areaWords = maxAreaWords; areaWords >= 1; areaWords--) {
+    candidates.push({
+      area: words.slice(0, areaWords).join(" "),
+      venue: words.slice(areaWords).join(" "),
+    });
+    candidates.push({
+      area: words.slice(-areaWords).join(" "),
+      venue: words.slice(0, -areaWords).join(" "),
+    });
+  }
+
+  const seen = new Set<string>();
+  for (const candidate of candidates) {
+    const venue = candidate.venue.trim();
+    const area = candidate.area.trim();
+    const key = `${foldTr(area)}|${foldTr(venue)}`;
+    if (!venue || seen.has(key)) continue;
+    seen.add(key);
+    const anchor = exactStopAreaAnchor(area);
+    if (!anchor) continue;
+    const matches = await searchPlacesOnline(
+      venue,
+      localViewbox(anchor.latitude, anchor.longitude, AREA_SEARCH_RADIUS_METERS),
+    );
+    const nearby = matches
+      .map((place) => ({
+        place,
+        distance: haversineMeters(anchor.latitude, anchor.longitude, place.latitude, place.longitude),
+      }))
+      .filter(({ distance }) => distance <= AREA_SEARCH_RADIUS_METERS)
+      .sort((a, b) => a.distance - b.distance)
+      .map(({ place }) => place);
+    if (nearby.length) return nearby;
+  }
+  return [];
 }
 
 // ------------------------------------------------------------------------ birleşik
@@ -268,6 +335,9 @@ export async function searchPlaces(rawQuery: string, limit: number, includePlace
   if (includePlaces && folded.length >= ONLINE_MIN_QUERY_LENGTH) {
     try {
       places = await searchPlacesOnline(rawQuery.trim());
+      if (places.length === 0) {
+        places = await searchVenueNearStopArea(rawQuery.trim());
+      }
     } catch (err) {
       logger.warn({ err }, "Yer araması (Nominatim) başarısız");
       warning = "Harita araması şu an çalışmıyor; yalnızca durak ve istasyon adları aranabiliyor.";
