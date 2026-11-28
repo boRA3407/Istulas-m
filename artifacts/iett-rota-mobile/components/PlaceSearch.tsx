@@ -101,6 +101,7 @@ export function PlaceSearch({
             selectTextOnFocus
             autoCorrect={false}
             returnKeyType="search"
+            onSubmitEditing={() => setIncludePlaces(true)}
             style={[styles.input, { color: colors.foreground, fontFamily: 'BricolageGrotesque_600SemiBold' }]}
           />
           {!!value && !focused && (
@@ -239,7 +240,7 @@ export function PlaceSearch({
               ]}
             >
               <Ionicons name="map-outline" size={16} color={colors.primary} />
-              <Text style={[styles.mapSearchText, { color: colors.primary }]}>Haritada yer veya adres ara</Text>
+              <Text style={[styles.mapSearchText, { color: colors.primary }]}>Mekan, adres veya işletme ara</Text>
             </Pressable>
           )}
         </View>

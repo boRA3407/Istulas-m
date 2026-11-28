@@ -1,4 +1,5 @@
 - [İETT data source quirks](iett-gtfs-data.md) — schedule snapshots need a mirror, but the IETT live-position SOAP endpoint is separately reachable.
 - [Map tile provider](map-tiles.md) — CARTO Voyager raster tiles are watermarked "API KEY REQUIRED"; use OSM standard tiles.
 - [Metro and ferry data sources](metro-ferry-data-sources.md) — Marmaray times are third-party estimates; Metro İstanbul and Şehir Hatları have separate source constraints.
+- [Place search](place-search.md) — tolerate misspellings in stop names; run public Nominatim venue searches only after explicit user action.
 - [Route geometry and walking](road-routing.md) — buses favor short distance and major roads without traffic closures; Metrobus stays stop-to-stop.

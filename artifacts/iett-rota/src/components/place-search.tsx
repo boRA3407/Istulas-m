@@ -236,6 +236,17 @@ export function PlaceSearch({
               {data.warning}
             </div>
           )}
+          {query.length >= 3 && !includePlaces && !isError && (
+            <button
+              type="button"
+              data-testid={`button-search-map-${id}`}
+              onClick={() => setPlaceSearchQuery(query)}
+              className="flex w-full items-center gap-2 rounded-lg border-b border-border px-3 py-2.5 text-left text-sm font-medium text-primary hover:bg-secondary"
+            >
+              <Search className="h-4 w-4" />
+              Mekan, adres veya işletme ara: <span className="truncate">{query}</span>
+            </button>
+          )}
           {!isError && !isFetching && data && items.length === 0 && (
             <div className="p-3 text-sm text-muted-foreground" data-testid={`text-no-results-${id}`}>
               {includePlaces ? `“${query}” için yer veya durak bulunamadı.` : `“${query}” adlı durak bulunamadı.`}
@@ -275,17 +286,6 @@ export function PlaceSearch({
               </button>
             );
           })}
-          {query.length >= 3 && !includePlaces && !isError && (
-            <button
-              type="button"
-              data-testid={`button-search-map-${id}`}
-              onClick={() => setPlaceSearchQuery(query)}
-              className="flex w-full items-center gap-2 rounded-lg border-t border-border px-3 py-2.5 text-left text-sm font-medium text-primary hover:bg-secondary"
-            >
-              <Search className="h-4 w-4" />
-              Haritada yer ara: <span className="truncate">{query}</span>
-            </button>
-          )}
           {query.length === 2 && (
             <div className="px-3 py-2 text-[11px] text-muted-foreground">Yer ve adres araması için en az 3 harf yazın.</div>
           )}

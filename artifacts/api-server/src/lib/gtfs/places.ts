@@ -32,6 +32,53 @@ function rankOf(folded: string, query: string): number | null {
   return null;
 }
 
+function boundedEditDistance(left: string, right: string, maxDistance: number): number | null {
+  if (Math.abs(left.length - right.length) > maxDistance) return null;
+  let previous = Array.from({ length: right.length + 1 }, (_, index) => index);
+
+  for (let leftIndex = 1; leftIndex <= left.length; leftIndex++) {
+    const current = new Array<number>(right.length + 1);
+    current[0] = leftIndex;
+    let rowMinimum = leftIndex;
+    for (let rightIndex = 1; rightIndex <= right.length; rightIndex++) {
+      current[rightIndex] = Math.min(
+        current[rightIndex - 1]! + 1,
+        previous[rightIndex]! + 1,
+        previous[rightIndex - 1]! + (left[leftIndex - 1] === right[rightIndex - 1] ? 0 : 1),
+      );
+      rowMinimum = Math.min(rowMinimum, current[rightIndex]!);
+    }
+    if (rowMinimum > maxDistance) return null;
+    previous = current;
+  }
+
+  return previous[right.length]! <= maxDistance ? previous[right.length]! : null;
+}
+
+const FUZZY_IGNORED_TERMS = new Set(["metro", "metrobus", "tramvay", "durak", "istasyonu", "iskele", "otogar"]);
+
+function fuzzyStopDistance(foldedName: string, query: string): number | null {
+  const queryTerms = query.split(" ").filter((term) => term.length >= 4 && !FUZZY_IGNORED_TERMS.has(term));
+  if (!queryTerms.length) return null;
+  const nameTerms = foldedName.split(" ");
+  const maxDistance = (term: string) => term.length <= 8 ? 1 : term.length <= 14 ? 2 : 3;
+  let totalDistance = 0;
+
+  for (const term of queryTerms) {
+    if (nameTerms.some((nameTerm) => nameTerm.includes(term))) continue;
+    const max = maxDistance(term);
+    let best: number | null = null;
+    for (const nameTerm of nameTerms) {
+      const distance = boundedEditDistance(term, nameTerm, max);
+      if (distance !== null && (best === null || distance < best)) best = distance;
+    }
+    if (best === null) return null;
+    totalDistance += best;
+  }
+
+  return totalDistance;
+}
+
 const STATION_MODES: ReadonlySet<Mode> = new Set(["metro", "tram", "funicular", "cablecar", "ferry", "metrobus", "marmaray"]);
 
 const MODE_SEARCH_TERMS: Readonly<Record<string, Mode>> = {
@@ -49,6 +96,12 @@ function searchStops(query: string, limit: number, modeFilter?: Mode): PlaceItem
       ? stop.mode === modeFilter ? 0 : null
       : rankOf(stop.folded, query);
     if (rank !== null) hits.push({ stop, rank });
+  }
+  if (!modeFilter && hits.length === 0 && query.length >= 4) {
+    for (const stop of ds.stops) {
+      const distance = fuzzyStopDistance(stop.folded, query);
+      if (distance !== null) hits.push({ stop, rank: 4 + distance });
+    }
   }
   // Aynı derecede metro/vapur/metrobüs durakları otobüs duraklarından önce gelir (ds.stops ada göre sıralı, sıralama kararlı).
   const weight = (stop: Stop) => (STATION_MODES.has(stop.mode) ? 0 : 1);
