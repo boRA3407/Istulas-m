@@ -227,9 +227,15 @@ export interface Journey {
   legs: JourneyLeg[];
 }
 
+function durationAfterFirstBoarding(journey: Journey): number {
+  const firstBoardingMs = journey.legs.find((leg) => leg.type === "transit")?.startMs
+    ?? journey.departureMs;
+  return journey.arrivalMs - firstBoardingMs;
+}
+
 export function compareJourneys(a: Journey, b: Journey, preferFewTransfers = false): number {
-  const aDuration = a.arrivalMs - a.departureMs;
-  const bDuration = b.arrivalMs - b.departureMs;
+  const aDuration = durationAfterFirstBoarding(a);
+  const bDuration = durationAfterFirstBoarding(b);
   if (preferFewTransfers && a.transfers !== b.transfers) return a.transfers - b.transfers;
   return aDuration - bDuration || a.transfers - b.transfers || a.arrivalMs - b.arrivalMs;
 }
