@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
-import MapView, { Marker, Polyline, UrlTile, type LatLng } from 'react-native-maps';
+import MapView, { Marker, Polygon, Polyline, UrlTile, type LatLng } from 'react-native-maps';
 import { Ionicons } from '@expo/vector-icons';
 import type { IettLiveVehicle, Journey, JourneyLeg, Place } from '@workspace/api-client-react';
 import { MODE_INFO } from '@/constants/modes';
@@ -100,6 +100,18 @@ const ISTANBUL_REGION = {
   longitudeDelta: 0.14,
 };
 
+const DARK_MAP_MASK_COLOR = 'rgba(8, 14, 24, 0.58)';
+const DARK_MAP_MASKS = Array.from({ length: 24 }, (_, index) => {
+  const west = -180 + index * 15;
+  const east = west + 15;
+  return [
+    { latitude: -85, longitude: west },
+    { latitude: 85, longitude: west },
+    { latitude: 85, longitude: east },
+    { latitude: -85, longitude: east },
+  ];
+});
+
 export function RouteMap({
   from,
   to,
@@ -193,6 +205,7 @@ export function RouteMap({
       <MapView
         ref={mapRef}
         style={StyleSheet.absoluteFill}
+        userInterfaceStyle="dark"
         initialRegion={ISTANBUL_REGION}
         mapType={Platform.OS === 'android' ? 'none' : 'standard'}
         rotateEnabled={false}
@@ -201,11 +214,23 @@ export function RouteMap({
         onPress={onMapPress}
         testID="map-view"
       >
-        <UrlTile
-          urlTemplate="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
-          maximumZ={19}
-          zIndex={1}
-        />
+        {Platform.OS === 'android' && (
+          <UrlTile
+            urlTemplate="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+            maximumZ={19}
+            zIndex={0}
+          />
+        )}
+        {Platform.OS === 'android' && DARK_MAP_MASKS.map((coordinates, index) => (
+          <Polygon
+            key={`dark-map-mask-${index}`}
+            coordinates={coordinates}
+            fillColor={DARK_MAP_MASK_COLOR}
+            strokeColor={DARK_MAP_MASK_COLOR}
+            strokeWidth={0}
+            zIndex={1}
+          />
+        ))}
         {selected?.legs.map((leg, index) => {
           const paths = mapLinesForLeg(leg);
           const labelCoordinates = (paths[0] ?? []).map((point) => ({
@@ -236,6 +261,7 @@ export function RouteMap({
                     strokeColor={color}
                     strokeWidth={leg.type === 'walk' ? 4 : 6}
                     lineDashPattern={leg.type === 'walk' ? [6, 6] : undefined}
+                    zIndex={2}
                     onPress={onMapPress}
                   />
                 ) : null;
@@ -264,6 +290,7 @@ export function RouteMap({
                     title={`Bin: ${leg.from.name}`}
                     description={`${leg.lineCode} · ${leg.headsign ?? ''}`}
                     pinColor={color}
+                    zIndex={3}
                     onPress={onMapPress}
                   />
                   <Marker
@@ -275,6 +302,7 @@ export function RouteMap({
                         ? 'Buradan sonraki araca geçin'
                         : 'Bu güzergâhtaki iniş durağı'}
                     pinColor={color}
+                    zIndex={3}
                     onPress={onMapPress}
                   >
                     {hasFurtherTransit && (
@@ -291,6 +319,7 @@ export function RouteMap({
                       title={`Durak ${stopIndex + 2}: ${stop.name}`}
                       description={[leg.lineCode, stop.direction ?? leg.headsign].filter(Boolean).join(' · ')}
                       anchor={{ x: 0.5, y: 0.5 }}
+                      zIndex={3}
                       onPress={onMapPress}
                       testID={`map-stop-${selectedIndex}-${index}-${stopIndex}`}
                     >
@@ -314,6 +343,7 @@ export function RouteMap({
               title={`İETT ${vehicle.lineCode} · ${vehicle.vehicleCode}`}
               description={`${vehicle.direction || 'Yön bilgisi yok'} · ${timeLabel} itibarıyla`}
               anchor={{ x: 0.5, y: 0.5 }}
+              zIndex={3}
               tracksViewChanges={false}
               testID={`marker-iett-live-${vehicle.lineCode}-${vehicle.vehicleCode}`}
             >
@@ -331,6 +361,7 @@ export function RouteMap({
             coordinate={{ latitude: from.latitude, longitude: from.longitude }}
             title={`A · ${from.name}`}
             pinColor={colors.primary}
+            zIndex={3}
             onPress={onMapPress}
             testID="marker-from"
           />
@@ -340,6 +371,7 @@ export function RouteMap({
             coordinate={{ latitude: to.latitude, longitude: to.longitude }}
             title={`B · ${to.name}`}
             pinColor={colors.accent}
+            zIndex={3}
             onPress={onMapPress}
             testID="marker-to"
           />
@@ -350,6 +382,7 @@ export function RouteMap({
             title="Mevcut konum"
             description="Konumunuz canlı olarak güncelleniyor"
             anchor={{ x: 0.5, y: 0.5 }}
+            zIndex={3}
             tracksViewChanges={false}
             testID="marker-current-location"
           >

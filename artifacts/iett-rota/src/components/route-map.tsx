@@ -80,6 +80,7 @@ export function RouteMap({
       <TileLayer
         attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
         url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+        className="route-map-dark-tiles"
       />
       <Fitter points={fitPoints} single={single} />
       {selected && (

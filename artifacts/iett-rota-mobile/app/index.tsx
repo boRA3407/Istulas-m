@@ -847,7 +847,7 @@ function PlannerScreen({
             <Text style={[styles.notice, { color: colors.mutedForeground }]}>{plan.data.notice}</Text>
           )}
           <Text style={[styles.attribution, { color: colors.mutedForeground }]}>
-            Sefer saatleri planlıdır · Harita © OpenStreetMap
+            Sefer saatleri planlıdır · Harita © {Platform.OS === 'ios' ? 'Apple Maps' : 'OpenStreetMap'}
           </Text>
         </KeyboardAwareScrollViewCompat>
       </Animated.View>
@@ -859,7 +859,7 @@ function PlannerScreen({
             { bottom: Math.max(insets.bottom, 10), backgroundColor: colors.card, color: colors.mutedForeground },
           ]}
         >
-          Harita © OpenStreetMap
+          Harita © {Platform.OS === 'ios' ? 'Apple Maps' : 'OpenStreetMap'}
         </Text>
       )}
 

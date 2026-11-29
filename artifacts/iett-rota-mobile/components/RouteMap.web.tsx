@@ -57,6 +57,8 @@ export function RouteMap({
         width: '100%',
         height: '100%',
         border: 0,
+        backgroundColor: '#0b1118',
+        filter: 'grayscale(.95) invert(1) sepia(.28) saturate(2.2) hue-rotate(28deg) brightness(.82) contrast(1.1)',
       }}
     />
   );
