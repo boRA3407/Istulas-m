@@ -2,7 +2,7 @@
   "expo": {
     "name": "İstanbul Ulaşımı",
     "slug": "istanbululam",
-    "version": "1.0.2",
+    "version": "1.3",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "istanbululam",
