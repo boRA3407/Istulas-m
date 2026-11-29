@@ -281,9 +281,10 @@ function roadEdgeKey(from: JourneyCoordinate, to: JourneyCoordinate): string | n
  * A shared set lets a journey avoid drawing the same bus-road segment again after a transfer.
  */
 export function uniqueRoadGeometryPaths(
-  coordinates: JourneyCoordinate[],
+  coordinates: JourneyCoordinate[] | null,
   seenEdges: Set<string>,
 ): JourneyCoordinate[][] {
+  if (!coordinates || coordinates.length < 2) return [];
   const paths: JourneyCoordinate[][] = [];
   let current: JourneyCoordinate[] = [];
   const flush = () => {
@@ -444,8 +445,7 @@ export async function addRoadGeometry(
     const seenBusEdges = new Set<string>();
     for (const leg of journey.legs) {
       if (leg.type !== "transit" || leg.mode !== "bus") continue;
-      const coordinates = leg.roadGeometry ?? leg.path.map(({ latitude, longitude }) => ({ latitude, longitude }));
-      leg.roadGeometryPaths = uniqueRoadGeometryPaths(coordinates, seenBusEdges);
+      leg.roadGeometryPaths = uniqueRoadGeometryPaths(leg.roadGeometry, seenBusEdges);
     }
   }
 
