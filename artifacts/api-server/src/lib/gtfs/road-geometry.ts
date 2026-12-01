@@ -1,4 +1,5 @@
 import {
+  collectRoutedWalkDistanceOverrides,
   compareJourneys,
   MAX_WALK_LEG_METERS,
   walkingMinutes,
@@ -395,8 +396,13 @@ function nextTransitLeg(legs: JourneyLeg[], startIndex: number): JourneyLeg | un
   return legs.slice(startIndex + 1).find((leg) => leg.type === "transit");
 }
 
-function refreshWalkTiming(result: JourneyResult["journeys"][number]): void {
-  const originalDepartureMs = result.departureMs;
+function refreshWalkTiming(
+  result: JourneyResult["journeys"][number],
+  requestedDepartureMs?: number,
+): boolean {
+  const originalDepartureMs = requestedDepartureMs === undefined
+    ? result.departureMs
+    : Math.floor(requestedDepartureMs / 60_000) * 60_000;
   let previousEndMs: number | null = null;
   let walkMeters = 0;
   let missedConnection = false;
@@ -438,18 +444,20 @@ function refreshWalkTiming(result: JourneyResult["journeys"][number]): void {
     if (update.endMs !== undefined) update.leg.endMs = update.endMs;
     if (update.waitMinutes !== undefined) update.leg.waitMinutes = update.waitMinutes;
     if (update.leg.type === "walk") {
-      update.leg.estimated = missedConnection || update.leg.geometryStatus !== "routed";
+      update.leg.estimated = update.leg.geometryStatus !== "routed";
     }
   }
   result.departureMs = result.legs[0]?.startMs ?? result.departureMs;
   result.arrivalMs = result.legs[result.legs.length - 1]?.endMs ?? result.arrivalMs;
+  return !missedConnection;
 }
 
 export async function addRoadGeometry(
   result: JourneyResult,
   preferFewTransfers = false,
   geometryJourneyIndex?: number,
-): Promise<void> {
+  requestedDepartureMs?: number,
+): Promise<Map<string, number>> {
   const pending: Array<{
     journey: JourneyResult["journeys"][number];
     leg: JourneyLeg;
@@ -515,6 +523,8 @@ export async function addRoadGeometry(
     }
   }));
 
+  const walkDistanceOverrides = collectRoutedWalkDistanceOverrides(result.journeys);
+
   if (journeysWithFerryWalks.size > 0) {
     result.journeys = result.journeys.filter((journey) => !journeysWithFerryWalks.has(journey));
   }
@@ -532,7 +542,10 @@ export async function addRoadGeometry(
     }
   }
 
-  for (const journey of result.journeys) refreshWalkTiming(journey);
+  result.journeys = result.journeys.filter((journey) =>
+    refreshWalkTiming(journey, requestedDepartureMs),
+  );
   result.journeys.sort((left, right) => compareJourneys(left, right, preferFewTransfers));
   result.notice = result.journeys.length === 0 ? "Üzgünüz size uygun rota bulunamadı." : null;
+  return walkDistanceOverrides;
 }

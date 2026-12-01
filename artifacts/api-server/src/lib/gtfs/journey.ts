@@ -8,7 +8,7 @@ import { addDays, formatHm, formatIso, midnightMs, partsAt } from "./time";
  * Duraklar arası aktarma yürüyüşü ve başlangıç/varış noktasından duraklara yürüyüş hesaba katılır.
  */
 
-/** Kuş uçuşu mesafenin sokak yürüyüşüne oranı. */
+/** İlk aramada gerçek yaya mesafesi henüz yoksa kullanılan geçici oran. */
 const WALK_DETOUR = 1.25;
 /** Ortalama yaya hızı (m/sn); süreler gerçekçi ETA için dakika yukarı yuvarlanır. */
 const WALK_SPEED = 1.2;
@@ -93,7 +93,19 @@ function footpaths(stop: Stop): Array<{ to: Stop; meters: number }> {
 export const walkingMinutes = (streetMeters: number) =>
   Math.max(1, Math.ceil(streetMeters / WALK_SPEED / 60));
 const walkMinutes = walkingMinutes;
-const walkMs = (straightMeters: number) => walkMinutes(straightMeters * WALK_DETOUR) * 60_000;
+const walkMs = (streetMeters: number) => walkMinutes(streetMeters) * 60_000;
+
+function walkingDistanceForPair(
+  from: Pick<JourneyCoordinate, "latitude" | "longitude">,
+  to: Pick<JourneyCoordinate, "latitude" | "longitude">,
+  straightMeters: number,
+  overrides?: ReadonlyMap<string, number>,
+): number {
+  const routedMeters = overrides?.get(walkDistanceKey(from, to));
+  return routedMeters !== undefined && Number.isFinite(routedMeters) && routedMeters > 0
+    ? routedMeters
+    : straightMeters * WALK_DETOUR;
+}
 
 // ----------------------------------------------------------------- sefer arama
 
@@ -262,6 +274,7 @@ export interface JourneyParams {
   includeMetro?: boolean;
   includeBus?: boolean;
   includeMarmaray?: boolean;
+  walkDistanceOverrides?: ReadonlyMap<string, number>;
 }
 
 export interface JourneyResult {
@@ -271,6 +284,26 @@ export interface JourneyResult {
   /** Internal response shaping metadata; omitted from the public API response. */
   outputLimit?: number;
   requiresRailJourney?: boolean;
+}
+
+export function walkDistanceKey(
+  from: Pick<JourneyCoordinate, "latitude" | "longitude">,
+  to: Pick<JourneyCoordinate, "latitude" | "longitude">,
+): string {
+  const pointKey = (point: Pick<JourneyCoordinate, "latitude" | "longitude">) =>
+    `${point.latitude.toFixed(6)},${point.longitude.toFixed(6)}`;
+  return `${pointKey(from)}>${pointKey(to)}`;
+}
+
+export function collectRoutedWalkDistanceOverrides(journeys: Journey[]): Map<string, number> {
+  const overrides = new Map<string, number>();
+  for (const journey of journeys) {
+    for (const leg of journey.legs) {
+      if (leg.type !== "walk" || leg.geometryStatus !== "routed" || leg.meters === null) continue;
+      overrides.set(walkDistanceKey(leg.from, leg.to), leg.meters);
+    }
+  }
+  return overrides;
 }
 
 const RAIL_MODES = new Set<Mode>(["metro", "marmaray", "tram"]);
@@ -495,14 +528,23 @@ function planJourneyCore(
   if (access.length === 0) access = stopsNear(from.latitude, from.longitude, ACCESS_RADIUS_FAR);
   let egress = stopsNear(to.latitude, to.longitude, ACCESS_RADIUS);
   if (egress.length === 0) egress = stopsNear(to.latitude, to.longitude, ACCESS_RADIUS_FAR);
+  access = access.map(({ stop, meters }) => ({
+    stop,
+    meters: walkingDistanceForPair(from, stop, meters, params.walkDistanceOverrides),
+  }));
+  egress = egress.map(({ stop, meters }) => ({
+    stop,
+    meters: walkingDistanceForPair(stop, to, meters, params.walkDistanceOverrides),
+  }));
 
   const journeys: Journey[] = [];
 
   // Tahmini ve ekranda yuvarlanmış yürüyüş adımı 2 km'nin altında kalıyorsa yürüyüş seçeneği eklenir.
   const straight = haversineMeters(from.latitude, from.longitude, to.latitude, to.longitude);
   let walkOnly: Journey | null = null;
-  if (roundedWalkMeters(straight * WALK_DETOUR) < MAX_WALK_LEG_METERS) {
-    const meters = straight * WALK_DETOUR;
+  const directWalkMeters = walkingDistanceForPair(from, to, straight, params.walkDistanceOverrides);
+  if (roundedWalkMeters(directWalkMeters) < MAX_WALK_LEG_METERS) {
+    const meters = directWalkMeters;
     const displayedMeters = roundedWalkMeters(meters);
     const endMs = startMs + walkMinutes(meters) * 60_000;
     walkOnly = {
@@ -581,7 +623,7 @@ function planJourneyCore(
     if (arrival < round0[state]!) {
       round0[state] = arrival;
       best[state] = arrival;
-      predsRound0.set(state, { kind: "access", meters: a.meters * WALK_DETOUR });
+      predsRound0.set(state, { kind: "access", meters: a.meters });
       marked.add(state);
     }
   }
@@ -680,7 +722,13 @@ function planJourneyCore(
       const hasRail = stateHasRail(sourceState);
       const origin = ds.allStops[si]!;
       const baseArrival = cur[sourceState]!;
-      for (const { to: neighbor, meters } of footpaths(origin)) {
+      for (const { to: neighbor, meters: straightMeters } of footpaths(origin)) {
+        const meters = walkingDistanceForPair(
+          origin,
+          neighbor,
+          straightMeters,
+          params.walkDistanceOverrides,
+        );
         const neighborState = stateIndex(neighbor.index, hasRail);
         if (byVehicle.has(neighborState)) continue;
         const arrival = baseArrival + walkMs(meters);
@@ -689,7 +737,7 @@ function planJourneyCore(
           cur[neighborState] = arrival;
           best[neighborState] = arrival;
           curVia[neighborState] = 1;
-          curPreds.set(neighborState, { kind: "walk", from: sourceState, meters: meters * WALK_DETOUR });
+          curPreds.set(neighborState, { kind: "walk", from: sourceState, meters });
           next.add(neighborState);
         }
       }
@@ -774,7 +822,7 @@ function buildJourney(
     kind: "walk",
     from: stopPoint(allStops[finalStop]!),
     to: placePoint(to),
-    meters: egressEntry.meters * WALK_DETOUR,
+    meters: egressEntry.meters,
   });
 
   let r = round;
@@ -812,7 +860,7 @@ function buildJourney(
     state = stateIndex(pred.route.stops[pred.boardPos]!.index, pred.previousHasRail);
     r = labelRound - 1;
   }
-  const raw = reversed.reverse();
+  const raw = reversed.reverse().filter((leg) => leg.kind !== "walk" || leg.meters > 1);
   let walkMeters = 0;
 
   // Araç adımlarının saatleri çizelgeden gelir; yürüyüşler bunlara göre yerleştirilir.

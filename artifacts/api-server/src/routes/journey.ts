@@ -64,7 +64,7 @@ router.get("/journey", async (req, res): Promise<void> => {
   }
   const from = { name: fromName ?? "Başlangıç", latitude: fromLat, longitude: fromLon };
   const to = { name: toName ?? "Varış", latitude: toLat, longitude: toLon };
-  const result = planJourney(from, to, atMs, {
+  const journeyParams = {
     journeyLimit,
     maxTransfers,
     includeMetrobus,
@@ -72,8 +72,22 @@ router.get("/journey", async (req, res): Promise<void> => {
     includeBus,
     includeMarmaray,
     preferFewTransfers,
-  });
-  await addRoadGeometry(result, preferFewTransfers, geometryJourneyIndex);
+  };
+  let result = planJourney(from, to, atMs, journeyParams);
+  // Measure OSM footpaths first, then rerun the candidate search with those distances.
+  const walkDistanceOverrides = await addRoadGeometry(
+    result,
+    preferFewTransfers,
+    geometryJourneyIndex,
+    atMs,
+  );
+  if (walkDistanceOverrides.size > 0) {
+    result = planJourney(from, to, atMs, {
+      ...journeyParams,
+      walkDistanceOverrides,
+    });
+    await addRoadGeometry(result, preferFewTransfers, geometryJourneyIndex, atMs);
+  }
   res.json(PlanJourneyResponse.parse(toJourneyResponse(from, to, atMs, result)));
 });
 
