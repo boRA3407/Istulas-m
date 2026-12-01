@@ -78,6 +78,10 @@ function isNearSelectedBusSection(vehicle: IettLiveVehicle, leg: JourneyLeg): bo
   ) {
     return true;
   }
+  const roadPaths = leg.roadGeometryPaths?.filter((path) => path.length >= 2) ?? [];
+  if (roadPaths.length > 0) {
+    return roadPaths.some((path) => distanceToPolylineMeters(vehicle, path) <= 800);
+  }
   const coordinates = leg.roadGeometry?.length
     ? leg.roadGeometry
     : leg.path.map(({ latitude, longitude }) => ({ latitude, longitude }));

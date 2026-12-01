@@ -10,7 +10,13 @@ import {
 import { logger } from "../logger";
 
 type RouterProfile = "routed-car" | "routed-foot";
-type RoutedGeometry = { coordinates: JourneyCoordinate[]; distanceMeters: number; includesFerry?: boolean };
+type RoutedGeometry = {
+  coordinates: JourneyCoordinate[];
+  paths: JourneyCoordinate[][];
+  distanceMeters: number;
+  complete?: boolean;
+  includesFerry?: boolean;
+};
 type GeometryCacheEntry = { expiresAt: number; geometry: RoutedGeometry | null };
 
 const CACHE_MAX = 500;
@@ -21,7 +27,7 @@ const MIN_REQUEST_INTERVAL_MS = 1_000;
 const MAX_OSRM_WAYPOINTS_PER_REQUEST = 25;
 const MAX_VALHALLA_WAYPOINTS_PER_REQUEST = 10;
 const VALHALLA_ENDPOINT = "https://valhalla1.openstreetmap.de/route";
-const ROUTING_VERSION = "distance-major-roads-walk-ferry-v3";
+const ROUTING_VERSION = "distance-major-roads-walk-ferry-v4";
 
 const geometryCache = new Map<string, GeometryCacheEntry>();
 const inflight = new Map<string, Promise<RoutedGeometry | null>>();
@@ -44,7 +50,11 @@ function remember(key: string, geometry: RoutedGeometry | null) {
     geometryCache.delete(oldest);
   }
   geometryCache.set(key, {
-    expiresAt: Date.now() + (geometry && !geometry.includesFerry ? CACHE_TTL_MS : FAILURE_TTL_MS),
+    expiresAt: Date.now() + (
+      geometry && geometry.complete !== false && !geometry.includesFerry
+        ? CACHE_TTL_MS
+        : FAILURE_TTL_MS
+    ),
     geometry,
   });
 }
@@ -162,7 +172,7 @@ async function routeWithValhalla(points: JourneyCoordinate[]): Promise<RoutedGeo
   if (coordinates.length < 2 || !Number.isFinite(tripDistanceMeters) || tripDistanceMeters <= 0) {
     throw new Error("Valhalla returned incomplete route geometry.");
   }
-  return { coordinates, distanceMeters: tripDistanceMeters };
+  return { coordinates, paths: [coordinates], distanceMeters: tripDistanceMeters };
 }
 
 async function routeWithOsrm(profile: RouterProfile, points: JourneyCoordinate[]): Promise<RoutedGeometry> {
@@ -202,7 +212,12 @@ async function routeWithOsrm(profile: RouterProfile, points: JourneyCoordinate[]
   if (result.length < 2 || typeof distanceMeters !== "number" || !Number.isFinite(distanceMeters)) {
     throw new Error("OSM routing returned incomplete geometry");
   }
-  return { coordinates: result, distanceMeters, ...(includesFerry ? { includesFerry: true } : {}) };
+  return {
+    coordinates: result,
+    paths: [result],
+    distanceMeters,
+    ...(includesFerry ? { includesFerry: true } : {}),
+  };
 }
 
 async function routeChunk(profile: RouterProfile, points: JourneyCoordinate[]): Promise<RoutedGeometry> {
@@ -221,6 +236,47 @@ async function routeChunk(profile: RouterProfile, points: JourneyCoordinate[]): 
   return queueRouterRequest(() => routeWithOsrm(profile, points));
 }
 
+async function routeChunkWithRecovery(
+  profile: RouterProfile,
+  points: JourneyCoordinate[],
+): Promise<{ geometries: RoutedGeometry[]; complete: boolean }> {
+  try {
+    return { geometries: [await routeChunk(profile, points)], complete: true };
+  } catch (error) {
+    if (points.length <= 2) {
+      logger.warn(
+        {
+          profile,
+          from: points[0],
+          to: points[1],
+          error: error instanceof Error ? error.message : String(error),
+        },
+        "Road routing failed between consecutive stops; leaving that segment undrawn",
+      );
+      return { geometries: [], complete: false };
+    }
+
+    // A single un-routable stop should not erase the rest of a long bus line.
+    const splitAt = Math.ceil((points.length - 1) / 2);
+    const first = await routeChunkWithRecovery(profile, points.slice(0, splitAt + 1));
+    const second = await routeChunkWithRecovery(profile, points.slice(splitAt));
+    return {
+      geometries: [...first.geometries, ...second.geometries],
+      complete: first.complete && second.complete,
+    };
+  }
+}
+
+function appendConnectedPath(paths: JourneyCoordinate[][], coordinates: JourneyCoordinate[]): void {
+  if (coordinates.length < 2) return;
+  const previous = paths[paths.length - 1];
+  if (previous && geometryPointKey(previous[previous.length - 1]!) === geometryPointKey(coordinates[0]!)) {
+    previous.push(...coordinates.slice(1));
+    return;
+  }
+  paths.push([...coordinates]);
+}
+
 async function routeOrderedStops(profile: RouterProfile, points: JourneyCoordinate[]): Promise<RoutedGeometry | null> {
   const uniquePoints = points.filter((point, index) => {
     if (!Number.isFinite(point.latitude) || !Number.isFinite(point.longitude)) return false;
@@ -231,22 +287,32 @@ async function routeOrderedStops(profile: RouterProfile, points: JourneyCoordina
   });
   if (uniquePoints.length < 2) return null;
 
-  const combined: JourneyCoordinate[] = [];
+  const paths: JourneyCoordinate[][] = [];
   let distanceMeters = 0;
   let includesFerry = false;
+  let complete = true;
   const maxWaypoints = profile === "routed-car"
     ? MAX_VALHALLA_WAYPOINTS_PER_REQUEST
     : MAX_OSRM_WAYPOINTS_PER_REQUEST;
   for (let start = 0; start < uniquePoints.length - 1; start += maxWaypoints - 1) {
     const chunk = uniquePoints.slice(start, start + maxWaypoints);
-    const routed = await routeChunk(profile, chunk);
-    includesFerry ||= routed.includesFerry === true;
-    combined.push(...(combined.length ? routed.coordinates.slice(1) : routed.coordinates));
-    distanceMeters += routed.distanceMeters;
+    const recovered = await routeChunkWithRecovery(profile, chunk);
+    complete &&= recovered.complete;
+    for (const routed of recovered.geometries) {
+      includesFerry ||= routed.includesFerry === true;
+      appendConnectedPath(paths, routed.coordinates);
+      distanceMeters += routed.distanceMeters;
+    }
   }
-  return combined.length >= 2
-    ? { coordinates: combined, distanceMeters, ...(includesFerry ? { includesFerry: true } : {}) }
-    : null;
+  if (paths.length === 0) return null;
+  return {
+    // Keep a connected representative geometry for consumers that only accept one path.
+    coordinates: paths[0]!,
+    paths,
+    distanceMeters,
+    complete,
+    ...(includesFerry ? { includesFerry: true } : {}),
+  };
 }
 
 function getRoadGeometry(profile: RouterProfile, points: JourneyCoordinate[]): Promise<RoutedGeometry | null> {
@@ -390,6 +456,7 @@ export async function addRoadGeometry(
     geometry: Promise<RoutedGeometry | null>;
   }> = [];
   const journeysWithFerryWalks = new Set<JourneyResult["journeys"][number]>();
+  const busGeometryPaths = new Map<JourneyLeg, JourneyCoordinate[][]>();
 
   for (const [journeyIndex, journey] of result.journeys.entries()) {
     for (const leg of journey.legs) {
@@ -417,6 +484,7 @@ export async function addRoadGeometry(
       leg.roadGeometry = null;
       leg.roadGeometryPaths = null;
       if (leg.type === "transit") leg.geometryStatus = "stops";
+      if (leg.type === "transit" && leg.mode === "bus") leg.roadGeometryPaths = [];
       pending.push({
         journey,
         leg,
@@ -435,9 +503,11 @@ export async function addRoadGeometry(
       );
       return;
     }
-    if (routed && routed.coordinates.length >= 2) {
-      leg.roadGeometry = routed.coordinates;
+    const paths = routed?.paths.filter((path) => path.length >= 2) ?? [];
+    if (routed && paths.length > 0) {
+      leg.roadGeometry = paths.length === 1 ? paths[0]! : null;
       leg.geometryStatus = "routed";
+      if (leg.type === "transit" && leg.mode === "bus") busGeometryPaths.set(leg, paths);
       if (leg.type === "walk") {
         leg.meters = Math.max(1, Math.round(routed.distanceMeters));
         leg.estimated = false;
@@ -456,7 +526,9 @@ export async function addRoadGeometry(
     const seenBusEdges = new Set<string>();
     for (const leg of journey.legs) {
       if (leg.type !== "transit" || leg.mode !== "bus") continue;
-      leg.roadGeometryPaths = uniqueRoadGeometryPaths(leg.roadGeometry, seenBusEdges);
+      if (leg.roadGeometryPaths === null) continue;
+      leg.roadGeometryPaths = (busGeometryPaths.get(leg) ?? [])
+        .flatMap((path) => uniqueRoadGeometryPaths(path, seenBusEdges));
     }
   }
 
