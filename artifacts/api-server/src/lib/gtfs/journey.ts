@@ -15,18 +15,8 @@ const WALK_SPEED = 1.2;
 /** Başlangıç/varıştan duraklara yürünebilecek mesafe; durak çıkmazsa ikincisine genişler. */
 const ACCESS_RADIUS = 600;
 const ACCESS_RADIUS_FAR = 1200;
-/** Aktarmada araçtan inip yürünebilecek mesafe. */
-const TRANSFER_RADIUS = 250;
-/** Bilinen istasyon bağlantıları, genel 250 m sınırının dışındaysa da kullanılır. */
-const EXPLICIT_INTERCHANGE_LINKS = [
-  // M2 ile M6, Levent istasyonunda yaya bağlantısıyla aktarma yapar.
-  ["MET-28", "MET-138"],
-  // M4 ÜNALAN ile Metrobüsün iki yönündeki UZUNÇAYIR peronları.
-  ["MET-4", "900031"],
-  ["MET-4", "900032"],
-  // M8 BOSTANCI ile Marmaray BOSTANCI; istasyon girişleri 250 m genel sınırının dışında.
-  ["MET-161", "MRM-22"],
-] as const;
+/** Aktarma yürüyüşü adayları için kuş uçuşu sınır; gerçek yaya mesafesi ayrıca denetlenir. */
+const TRANSFER_RADIUS = 650;
 /** Araçtan inip başka araca binmek için en az süre. */
 const MIN_TRANSFER_MS = 120_000;
 /** Bu süreden sonra varışlar yok sayılır. */
@@ -88,21 +78,11 @@ function stopsNear(latitude: number, longitude: number, radius: number): Array<{
 function footpaths(stop: Stop): Array<{ to: Stop; meters: number }> {
   let list = footpathCache.get(stop.index);
   if (!list) {
-    const ds = loadDataset();
     const neighbors = new Map(
       stopsNear(stop.latitude, stop.longitude, TRANSFER_RADIUS)
       .filter((n) => n.stop.index !== stop.index)
       .map((n) => [n.stop.index, { to: n.stop, meters: n.meters }] as const),
     );
-    for (const [fromCode, toCode] of EXPLICIT_INTERCHANGE_LINKS) {
-      const neighborCode = stop.code === fromCode ? toCode : stop.code === toCode ? fromCode : null;
-      if (!neighborCode) continue;
-      const neighbor = ds.stopsByCode.get(neighborCode);
-      if (!neighbor || neighbor.index === stop.index || !ds.occurrences.has(neighbor.index)) continue;
-      const meters = haversineMeters(stop.latitude, stop.longitude, neighbor.latitude, neighbor.longitude);
-      const current = neighbors.get(neighbor.index);
-      if (!current || meters < current.meters) neighbors.set(neighbor.index, { to: neighbor, meters });
-    }
     list = [...neighbors.values()];
     footpathCache.set(stop.index, list);
   }
@@ -305,6 +285,20 @@ function railJourneyRequired(params: JourneyParams): boolean {
   return params.includeMetro !== false || params.includeMarmaray !== false;
 }
 
+const PREFERRED_RAIL_SLACK_MS = 10 * 60_000;
+
+function isPreferredRailJourney(journey: Journey): boolean {
+  return journey.legs.some(
+    (leg) => leg.type === "transit" && (leg.mode === "metro" || leg.mode === "marmaray"),
+  );
+}
+
+function isM11ThenBusJourney(journey: Journey): boolean {
+  const transitLegs = journey.legs.filter((leg) => leg.type === "transit");
+  const m11Index = transitLegs.findIndex((leg) => leg.lineCode?.toLocaleUpperCase("tr-TR") === "M11");
+  return m11Index >= 0 && transitLegs.slice(m11Index + 1).some((leg) => leg.mode === "bus");
+}
+
 function hasAllowedWalkingLegs(journey: Journey): boolean {
   return journey.legs.every(
     (leg) => leg.type !== "walk" || (leg.meters !== null && roundedWalkMeters(leg.meters) < MAX_WALK_LEG_METERS),
@@ -319,15 +313,28 @@ function prioritizeRailJourney(
   const ordered = [...journeys];
   if (!requiresRail) return { journeys: ordered, hasRailJourney: false };
 
-  const railIndex = ordered.findIndex(journeyUsesRail);
-  if (railIndex < 0) return { journeys: ordered, hasRailJourney: false };
+  const railJourneys = ordered.filter(journeyUsesRail);
+  const fastestRail = railJourneys[0];
+  if (!fastestRail) return { journeys: ordered, hasRailJourney: false };
 
   const visibleCount = Math.min(3, outputLimit, ordered.length);
-  if (railIndex >= visibleCount && visibleCount > 0) {
-    const [railJourney] = ordered.splice(railIndex, 1);
-    ordered.splice(visibleCount - 1, 0, railJourney!);
-  }
-  return { journeys: ordered, hasRailJourney: true };
+  const preferredRail = railJourneys.find(isM11ThenBusJourney)
+    ?? railJourneys.find(isPreferredRailJourney);
+  const selectedRail = preferredRail
+    && preferredRail.transfers <= fastestRail.transfers
+    && durationAfterFirstBoarding(preferredRail) - durationAfterFirstBoarding(fastestRail) <= PREFERRED_RAIL_SLACK_MS
+    ? preferredRail
+    : fastestRail;
+
+  // Keep one useful rail option in the first three without crowding out all-bus alternatives.
+  const selectedNonRail = ordered
+    .filter((journey) => !journeyUsesRail(journey))
+    .slice(0, Math.max(0, visibleCount - 1));
+  const selected = new Set([...selectedNonRail, selectedRail]);
+  return {
+    journeys: [...selectedNonRail, selectedRail, ...ordered.filter((journey) => !selected.has(journey))],
+    hasRailJourney: true,
+  };
 }
 
 const MAX_JOURNEY_ALTERNATIVES = 9;
@@ -404,11 +411,15 @@ export function planJourney(from: JourneyPlace, to: JourneyPlace, atMs: number, 
     MAX_JOURNEY_ALTERNATIVES,
     Math.max(3, Math.floor(params.journeyLimit ?? 3)),
   );
-  // Keep a few extra candidates until actual walking routes are checked.
-  const candidateLimit = Math.min(MAX_JOURNEY_ALTERNATIVES, journeyLimit + 3);
+  // Search the full candidate pool so a useful major-rail alternative is not
+  // missed before ranking the smaller number of routes shown to the rider.
+  const candidateLimit = MAX_JOURNEY_ALTERNATIVES;
   const requireRail = railJourneyRequired(params);
   const first = planJourneyCore(from, to, atMs, params, new Set());
   if (first.journeys.length === 0) return { journeys: [], notice: NO_JOURNEY_NOTICE, hasMore: false };
+  const searchCandidateLimit = requireRail && first.journeys.some(journeyUsesRail)
+    ? candidateLimit + MAX_JOURNEY_ALTERNATIVES
+    : candidateLimit;
 
   const journeys: Journey[] = [];
   const signatures = new Set<string>();
@@ -425,7 +436,7 @@ export function planJourney(from: JourneyPlace, to: JourneyPlace, atMs: number, 
   enqueueRouteExclusions(first.journeys, new Set(), queue, queuedKeys);
 
   let attempts = 0;
-  while (queue.length > 0 && journeys.length < candidateLimit && attempts < MAX_ALTERNATIVE_SEARCHES) {
+  while (queue.length > 0 && journeys.length < searchCandidateLimit && attempts < MAX_ALTERNATIVE_SEARCHES) {
     const excluded = queue.shift()!;
     const key = [...excluded].sort().join("|");
     if (triedKeys.has(key)) continue;
