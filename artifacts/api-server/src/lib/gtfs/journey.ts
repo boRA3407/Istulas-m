@@ -31,11 +31,15 @@ const EXPLICIT_INTERCHANGE_LINKS = [
 const MIN_TRANSFER_MS = 120_000;
 /** Bu süreden sonra varışlar yok sayılır. */
 const HORIZON_MS = 8 * 3600_000;
-/** Başlangıçla varış bu mesafeden yakınsa yürüyerek gitme seçeneği de verilir (kuş uçuşu, metre). */
-const WALK_ONLY_MAX_METERS = 2000;
+/** Her bir yürüyüş adımı için izin verilen üst sınır (çıktıda yuvarlanmış metre). */
+export const MAX_WALK_LEG_METERS = 2000;
 const INF = Number.POSITIVE_INFINITY;
 
 export const MAX_TRANSFERS_LIMIT = 4;
+const stateIndex = (stopIndex: number, hasRail: boolean) => stopIndex * 2 + Number(hasRail);
+const stateStopIndex = (state: number) => Math.floor(state / 2);
+const stateHasRail = (state: number) => state % 2 === 1;
+const roundedWalkMeters = (meters: number) => Math.round(meters / 10) * 10;
 
 // ------------------------------------------------------------------ mekânsal dizin
 
@@ -161,7 +165,15 @@ function findTrip(route: Route, groups: Group[], pos: number, readyMs: number): 
 
 type Pred =
   | { kind: "access"; meters: number }
-  | { kind: "transit"; route: Route; trip: Trip; base: number; boardPos: number; alightPos: number }
+  | {
+      kind: "transit";
+      route: Route;
+      trip: Trip;
+      base: number;
+      boardPos: number;
+      alightPos: number;
+      previousHasRail: boolean;
+    }
   | { kind: "walk"; from: number; meters: number };
 
 /** `round` ve öncesindeki en yeni etiket: [etiketin oluştuğu tur, etiket]. */
@@ -276,6 +288,46 @@ export interface JourneyResult {
   journeys: Journey[];
   notice: string | null;
   hasMore?: boolean;
+  /** Internal response shaping metadata; omitted from the public API response. */
+  outputLimit?: number;
+  requiresRailJourney?: boolean;
+}
+
+const RAIL_MODES = new Set<Mode>(["metro", "marmaray", "tram"]);
+const RAIL_ROUTE_NOTICE =
+  "İlk üçte metro, Marmaray veya tramvay içeren uygun bir rota bulunamadı; mevcut uygun rotalar gösteriliyor.";
+
+function journeyUsesRail(journey: Journey): boolean {
+  return journey.legs.some((leg) => leg.type === "transit" && leg.mode !== null && RAIL_MODES.has(leg.mode));
+}
+
+function railJourneyRequired(params: JourneyParams): boolean {
+  return params.includeMetro !== false || params.includeMarmaray !== false;
+}
+
+function hasAllowedWalkingLegs(journey: Journey): boolean {
+  return journey.legs.every(
+    (leg) => leg.type !== "walk" || (leg.meters !== null && roundedWalkMeters(leg.meters) < MAX_WALK_LEG_METERS),
+  );
+}
+
+function prioritizeRailJourney(
+  journeys: Journey[],
+  outputLimit: number,
+  requiresRail: boolean,
+): { journeys: Journey[]; hasRailJourney: boolean } {
+  const ordered = [...journeys];
+  if (!requiresRail) return { journeys: ordered, hasRailJourney: false };
+
+  const railIndex = ordered.findIndex(journeyUsesRail);
+  if (railIndex < 0) return { journeys: ordered, hasRailJourney: false };
+
+  const visibleCount = Math.min(3, outputLimit, ordered.length);
+  if (railIndex >= visibleCount && visibleCount > 0) {
+    const [railJourney] = ordered.splice(railIndex, 1);
+    ordered.splice(visibleCount - 1, 0, railJourney!);
+  }
+  return { journeys: ordered, hasRailJourney: true };
 }
 
 const MAX_JOURNEY_ALTERNATIVES = 9;
@@ -352,13 +404,16 @@ export function planJourney(from: JourneyPlace, to: JourneyPlace, atMs: number, 
     MAX_JOURNEY_ALTERNATIVES,
     Math.max(3, Math.floor(params.journeyLimit ?? 3)),
   );
-  const searchTarget = Math.min(MAX_JOURNEY_ALTERNATIVES, journeyLimit + 1);
+  // Keep a few extra candidates until actual walking routes are checked.
+  const candidateLimit = Math.min(MAX_JOURNEY_ALTERNATIVES, journeyLimit + 3);
+  const requireRail = railJourneyRequired(params);
   const first = planJourneyCore(from, to, atMs, params, new Set());
   if (first.journeys.length === 0) return { journeys: [], notice: NO_JOURNEY_NOTICE, hasMore: false };
 
   const journeys: Journey[] = [];
   const signatures = new Set<string>();
   for (const journey of first.journeys) {
+    if (!hasAllowedWalkingLegs(journey)) continue;
     const signature = journeySignature(journey);
     if (signatures.has(signature)) continue;
     signatures.add(signature);
@@ -370,7 +425,7 @@ export function planJourney(from: JourneyPlace, to: JourneyPlace, atMs: number, 
   enqueueRouteExclusions(first.journeys, new Set(), queue, queuedKeys);
 
   let attempts = 0;
-  while (queue.length > 0 && journeys.length < searchTarget && attempts < MAX_ALTERNATIVE_SEARCHES) {
+  while (queue.length > 0 && journeys.length < candidateLimit && attempts < MAX_ALTERNATIVE_SEARCHES) {
     const excluded = queue.shift()!;
     const key = [...excluded].sort().join("|");
     if (triedKeys.has(key)) continue;
@@ -379,6 +434,7 @@ export function planJourney(from: JourneyPlace, to: JourneyPlace, atMs: number, 
 
     const alternative = planJourneyCore(from, to, atMs, params, excluded);
     for (const journey of alternative.journeys) {
+      if (!hasAllowedWalkingLegs(journey)) continue;
       const signature = journeySignature(journey);
       if (!signatures.has(signature)) {
         signatures.add(signature);
@@ -388,11 +444,16 @@ export function planJourney(from: JourneyPlace, to: JourneyPlace, atMs: number, 
     enqueueRouteExclusions(alternative.journeys, excluded, queue, queuedKeys);
   }
 
+  if (journeys.length === 0) return { journeys: [], notice: NO_JOURNEY_NOTICE, hasMore: false };
+
   journeys.sort((a, b) => compareJourneys(a, b, params.preferFewTransfers));
+  const prioritized = prioritizeRailJourney(journeys, journeyLimit, requireRail);
   return {
-    journeys: journeys.slice(0, journeyLimit),
-    notice: null,
+    journeys: prioritized.journeys.slice(0, candidateLimit),
+    notice: requireRail && !prioritized.hasRailJourney ? RAIL_ROUTE_NOTICE : null,
     hasMore: journeys.length > journeyLimit,
+    outputLimit: journeyLimit,
+    requiresRailJourney: requireRail,
   };
 }
 
@@ -426,17 +487,18 @@ function planJourneyCore(
 
   const journeys: Journey[] = [];
 
-  // Yürüyerek gitmek makul mesafedeyse seçenek olarak eklenir.
+  // Tahmini ve ekranda yuvarlanmış yürüyüş adımı 2 km'nin altında kalıyorsa yürüyüş seçeneği eklenir.
   const straight = haversineMeters(from.latitude, from.longitude, to.latitude, to.longitude);
   let walkOnly: Journey | null = null;
-  if (straight <= WALK_ONLY_MAX_METERS) {
+  if (roundedWalkMeters(straight * WALK_DETOUR) < MAX_WALK_LEG_METERS) {
     const meters = straight * WALK_DETOUR;
+    const displayedMeters = roundedWalkMeters(meters);
     const endMs = startMs + walkMinutes(meters) * 60_000;
     walkOnly = {
       departureMs: startMs,
       arrivalMs: endMs,
       transfers: 0,
-      walkMeters: Math.round(meters / 10) * 10,
+      walkMeters: displayedMeters,
       legs: [
         {
           type: "walk",
@@ -445,7 +507,7 @@ function planJourneyCore(
           to: placePoint(to),
           startMs,
           endMs,
-          meters: Math.round(meters / 10) * 10,
+          meters: displayedMeters,
           waitMinutes: 0,
           estimated: true,
           mode: null,
@@ -472,6 +534,7 @@ function planJourneyCore(
   }
 
   const stopCount = ds.allStops.length;
+  const stateCount = stopCount * 2;
   const egressWalk = new Map<number, number>();
   for (const e of egress) egressWalk.set(e.stop.index, walkMs(e.meters));
 
@@ -496,27 +559,28 @@ function planJourneyCore(
   const arr: Float64Array[] = [];
   const via: Uint8Array[] = [];
   const preds: Array<Map<number, Pred>> = [];
-  const best = new Float64Array(stopCount).fill(INF);
+  const best = new Float64Array(stateCount).fill(INF);
 
-  const round0 = new Float64Array(stopCount).fill(INF);
+  const round0 = new Float64Array(stateCount).fill(INF);
   const predsRound0 = new Map<number, Pred>();
   let marked = new Set<number>();
   for (const a of access) {
     const arrival = startMs + walkMs(a.meters);
-    if (arrival < round0[a.stop.index]!) {
-      round0[a.stop.index] = arrival;
-      best[a.stop.index] = arrival;
-      predsRound0.set(a.stop.index, { kind: "access", meters: a.meters * WALK_DETOUR });
-      marked.add(a.stop.index);
+    const state = stateIndex(a.stop.index, false);
+    if (arrival < round0[state]!) {
+      round0[state] = arrival;
+      best[state] = arrival;
+      predsRound0.set(state, { kind: "access", meters: a.meters * WALK_DETOUR });
+      marked.add(state);
     }
   }
   arr.push(round0);
-  via.push(new Uint8Array(stopCount));
+  via.push(new Uint8Array(stateCount));
   preds.push(predsRound0);
 
-  const destArrival: number[] = [INF];
-  const destStop: number[] = [-1];
-  let bestDest = INF;
+  const destArrival: Array<[number, number]> = [[INF, INF]];
+  const destStop: Array<[number, number]> = [[-1, -1]];
+  const bestDest = new Float64Array([INF, INF]);
 
   const maxRounds = Math.min(params.maxTransfers, MAX_TRANSFERS_LIMIT) + 1;
   for (let k = 1; k <= maxRounds && marked.size > 0; k++) {
@@ -530,46 +594,68 @@ function planJourneyCore(
     preds.push(curPreds);
 
     // Önceki turda iyileşen duraklardan geçen güzergâhlar ve her birinde en erken işaretli sıra.
-    const queue = new Map<Route, number>();
-    for (const stopIndex of marked) {
+    const queue = new Map<Route, Map<number, number>>();
+    for (const sourceState of marked) {
+      const stopIndex = stateStopIndex(sourceState);
+      const hasRail = stateHasRail(sourceState);
+      const railState = Number(hasRail);
       for (const { route, pos } of ds.occurrences.get(stopIndex) ?? []) {
         if (!modeIsEnabled(route.mode, params)) continue;
-        const known = queue.get(route);
-        if (known === undefined || pos < known) queue.set(route, pos);
+        let startsByRailState = queue.get(route);
+        if (!startsByRailState) {
+          startsByRailState = new Map();
+          queue.set(route, startsByRailState);
+        }
+        const known = startsByRailState.get(railState);
+        if (known === undefined || pos < known) startsByRailState.set(railState, pos);
       }
     }
 
     const byVehicle = new Set<number>();
-    for (const [route, startPos] of queue) {
+    for (const [route, startsByRailState] of queue) {
       if (excludedRouteIds.has(route.id)) continue;
       const groups = groupsOf(route);
       if (groups.length === 0) continue;
-      let onboard: FoundTrip | null = null;
-      let boardPos = -1;
-      for (let pos = startPos; pos < route.stops.length; pos++) {
-        const stop = route.stops[pos]!;
-        const si = stop.index;
-        let depHere = INF;
-        if (onboard) {
-          const secs = secondsAt(route, onboard.trip, pos);
-          const arrival = onboard.base + secs * 1000;
-          if (arrival < best[si]! && arrival < bestDest && arrival <= horizon) {
-            cur[si] = arrival;
-            best[si] = arrival;
-            curVia[si] = 1;
-            curPreds.set(si, { kind: "transit", route, trip: onboard.trip, base: onboard.base, boardPos, alightPos: pos });
-            byVehicle.add(si);
+      for (const [railState, startPos] of startsByRailState) {
+        let onboard: FoundTrip | null = null;
+        let boardPos = -1;
+        const hasRailAfterRide = railState === 1 || RAIL_MODES.has(route.mode);
+        const destinationRailState = Number(hasRailAfterRide);
+        for (let pos = startPos; pos < route.stops.length; pos++) {
+          const stop = route.stops[pos]!;
+          const si = stop.index;
+          const targetState = stateIndex(si, hasRailAfterRide);
+          let depHere = INF;
+          if (onboard) {
+            const secs = secondsAt(route, onboard.trip, pos);
+            const arrival = onboard.base + secs * 1000;
+            if (arrival < best[targetState]! && arrival < bestDest[destinationRailState]! && arrival <= horizon) {
+              cur[targetState] = arrival;
+              best[targetState] = arrival;
+              curVia[targetState] = 1;
+              curPreds.set(targetState, {
+                kind: "transit",
+                route,
+                trip: onboard.trip,
+                base: onboard.base,
+                boardPos,
+                alightPos: pos,
+                previousHasRail: railState === 1,
+              });
+              byVehicle.add(targetState);
+            }
+            depHere = arrival;
           }
-          depHere = arrival;
-        }
-        const prevArrival = prev[si]!;
-        if (prevArrival < INF) {
-          const ready = prevArrival + (prevVia[si] ? MIN_TRANSFER_MS : 0);
-          if (ready < depHere) {
-            const found = findTrip(route, groups, pos, ready);
-            if (found && (!onboard || found.depMs < depHere)) {
-              onboard = found;
-              boardPos = pos;
+          const previousState = stateIndex(si, railState === 1);
+          const prevArrival = prev[previousState]!;
+          if (prevArrival < INF) {
+            const ready = prevArrival + (prevVia[previousState] ? MIN_TRANSFER_MS : 0);
+            if (ready < depHere) {
+              const found = findTrip(route, groups, pos, ready);
+              if (found && (!onboard || found.depMs < depHere)) {
+                onboard = found;
+                boardPos = pos;
+              }
             }
           }
         }
@@ -578,45 +664,66 @@ function planJourneyCore(
 
     // Araçla ulaşılan duraklardan yakındaki duraklara aktarma yürüyüşü (zincirleme yürüme yok).
     const next = new Set<number>(byVehicle);
-    for (const si of byVehicle) {
+    for (const sourceState of byVehicle) {
+      const si = stateStopIndex(sourceState);
+      const hasRail = stateHasRail(sourceState);
       const origin = ds.allStops[si]!;
-      const baseArrival = cur[si]!;
+      const baseArrival = cur[sourceState]!;
       for (const { to: neighbor, meters } of footpaths(origin)) {
-        const ni = neighbor.index;
-        if (byVehicle.has(ni)) continue;
+        const neighborState = stateIndex(neighbor.index, hasRail);
+        if (byVehicle.has(neighborState)) continue;
         const arrival = baseArrival + walkMs(meters);
-        if (arrival < best[ni]! && arrival < bestDest && arrival <= horizon) {
-          cur[ni] = arrival;
-          best[ni] = arrival;
-          curVia[ni] = 1;
-          curPreds.set(ni, { kind: "walk", from: si, meters: meters * WALK_DETOUR });
-          next.add(ni);
+        const railState = Number(hasRail);
+        if (arrival < best[neighborState]! && arrival < bestDest[railState]! && arrival <= horizon) {
+          cur[neighborState] = arrival;
+          best[neighborState] = arrival;
+          curVia[neighborState] = 1;
+          curPreds.set(neighborState, { kind: "walk", from: sourceState, meters: meters * WALK_DETOUR });
+          next.add(neighborState);
         }
       }
     }
     marked = next;
 
     // Bu turdaki en iyi varış.
-    let roundBest = INF;
-    let roundStop = -1;
+    const roundBest: [number, number] = [INF, INF];
+    const roundStop: [number, number] = [-1, -1];
     for (const [si, walk] of egressWalk) {
-      if (!curVia[si]) continue; // yalnızca araçla (ya da araçtan sonra yürüyerek) varılan duraklar sayılır
-      const total = cur[si]! + walk;
-      if (total < roundBest) {
-        roundBest = total;
-        roundStop = si;
+      for (let railState = 0; railState <= 1; railState++) {
+        const destinationState = stateIndex(si, railState === 1);
+        if (!curVia[destinationState]) continue; // yalnızca araçla (ya da araçtan sonra yürüyerek) varılan duraklar sayılır
+        const total = cur[destinationState]! + walk;
+        if (total < roundBest[railState]!) {
+          roundBest[railState] = total;
+          roundStop[railState] = si;
+        }
       }
     }
     destArrival.push(roundBest);
     destStop.push(roundStop);
-    if (roundBest < bestDest) bestDest = roundBest;
+    for (let railState = 0; railState <= 1; railState++) {
+      if (roundBest[railState]! < bestDest[railState]!) bestDest[railState] = roundBest[railState]!;
+    }
   }
 
-  // Her araç sayısı için en iyi sonucu alternatif havuzuna ekle; yinelenen güzergâhları
-  // dıştaki planJourney katmanı birleştirir.
+  // Her araç sayısı için raylı sistem kullanmayan ve kullanan en iyi sonuçları
+  // ayrı tut; böylece daha hızlı otobüs yolu raylı alternatifi ezemez.
   for (let k = 1; k < destArrival.length; k++) {
-    if (destArrival[k] === INF) continue;
-    journeys.push(buildJourney(k, destStop[k]!, preds, egress, from, to, startMs, ds.allStops));
+    for (let railState = 0; railState <= 1; railState++) {
+      const finalStop = destStop[k]![railState]!;
+      if (destArrival[k]![railState] === INF || finalStop < 0) continue;
+      const journey = buildJourney(
+        k,
+        stateIndex(finalStop, railState === 1),
+        preds,
+        egress,
+        from,
+        to,
+        startMs,
+        ds.allStops,
+      );
+      if (hasAllowedWalkingLegs(journey)) journeys.push(journey);
+    }
   }
   if (walkOnly && (journeys.length === 0 || walkOnly.arrivalMs <= Math.min(...journeys.map((j) => j.arrivalMs)))) {
     journeys.push(walkOnly);
@@ -640,7 +747,7 @@ type RawLeg =
 
 function buildJourney(
   round: number,
-  finalStop: number,
+  finalState: number,
   preds: Array<Map<number, Pred>>,
   egress: Array<{ stop: Stop; meters: number }>,
   from: JourneyPlace,
@@ -649,6 +756,7 @@ function buildJourney(
   allStops: Stop[],
 ): Journey {
   const reversed: RawLeg[] = [];
+  const finalStop = stateStopIndex(finalState);
 
   const egressEntry = egress.find((e) => e.stop.index === finalStop)!;
   reversed.push({
@@ -659,14 +767,14 @@ function buildJourney(
   });
 
   let r = round;
-  let stop = finalStop;
+  let state = finalState;
   for (;;) {
-    const [labelRound, pred] = labelOf(preds, r, stop);
+    const [labelRound, pred] = labelOf(preds, r, state);
     if (pred.kind === "access") {
       reversed.push({
         kind: "walk",
         from: placePoint(from),
-        to: stopPoint(allStops[stop]!),
+        to: stopPoint(allStops[stateStopIndex(state)]!),
         meters: pred.meters,
       });
       break;
@@ -674,11 +782,11 @@ function buildJourney(
     if (pred.kind === "walk") {
       reversed.push({
         kind: "walk",
-        from: stopPoint(allStops[pred.from]!),
-        to: stopPoint(allStops[stop]!),
+        from: stopPoint(allStops[stateStopIndex(pred.from)]!),
+        to: stopPoint(allStops[stateStopIndex(state)]!),
         meters: pred.meters,
       });
-      stop = pred.from;
+      state = pred.from;
       r = labelRound;
       continue;
     }
@@ -690,7 +798,7 @@ function buildJourney(
       boardPos: pred.boardPos,
       alightPos: pred.alightPos,
     });
-    stop = pred.route.stops[pred.boardPos]!.index;
+    state = stateIndex(pred.route.stops[pred.boardPos]!.index, pred.previousHasRail);
     r = labelRound - 1;
   }
   const raw = reversed.reverse();
@@ -791,13 +899,22 @@ const minutesBetween = (a: number, b: number) => Math.max(0, Math.round((b - a) 
 
 export function toJourneyResponse(from: JourneyPlace, to: JourneyPlace, atMs: number, result: JourneyResult) {
   const startMs = Math.floor(atMs / 60_000) * 60_000;
+  const outputLimit = result.outputLimit ?? result.journeys.length;
+  const validJourneys = result.journeys.filter(hasAllowedWalkingLegs);
+  const prioritized = prioritizeRailJourney(validJourneys, outputLimit, result.requiresRailJourney === true);
+  const visibleJourneys = prioritized.journeys.slice(0, outputLimit);
+  const notice = visibleJourneys.length === 0
+    ? result.notice ?? NO_JOURNEY_NOTICE
+    : result.requiresRailJourney && !prioritized.hasRailJourney
+      ? RAIL_ROUTE_NOTICE
+      : result.notice;
   return {
     from,
     to,
     requestedAt: formatIso(atMs),
-    notice: result.notice,
-    hasMore: result.hasMore ?? false,
-    journeys: result.journeys.map((j) => ({
+    notice,
+    hasMore: outputLimit < MAX_JOURNEY_ALTERNATIVES && (result.hasMore ?? validJourneys.length > outputLimit),
+    journeys: visibleJourneys.map((j) => ({
       departureTime: hm(j.departureMs),
       arrivalTime: hm(j.arrivalMs),
       departureDateTime: formatIso(j.departureMs),

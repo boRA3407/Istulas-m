@@ -1,4 +1,12 @@
-import { compareJourneys, walkingMinutes, type GeometryStatus, type JourneyCoordinate, type JourneyLeg, type JourneyResult } from "./journey";
+import {
+  compareJourneys,
+  MAX_WALK_LEG_METERS,
+  walkingMinutes,
+  type GeometryStatus,
+  type JourneyCoordinate,
+  type JourneyLeg,
+  type JourneyResult,
+} from "./journey";
 import { logger } from "../logger";
 
 type RouterProfile = "routed-car" | "routed-foot";
@@ -440,6 +448,9 @@ export async function addRoadGeometry(
   if (journeysWithFerryWalks.size > 0) {
     result.journeys = result.journeys.filter((journey) => !journeysWithFerryWalks.has(journey));
   }
+  result.journeys = result.journeys.filter((journey) =>
+    journey.legs.every((leg) => leg.type !== "walk" || (leg.meters !== null && leg.meters < MAX_WALK_LEG_METERS)),
+  );
 
   for (const journey of result.journeys) {
     const seenBusEdges = new Set<string>();
