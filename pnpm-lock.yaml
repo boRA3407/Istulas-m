@@ -230,6 +230,10 @@ importers:
         version: 3.1.0
 
   artifacts/iett-rota:
+    dependencies:
+      median-js-bridge:
+        specifier: 2.22.0
+        version: 2.22.0
     devDependencies:
       '@hookform/resolvers':
         specifier: ^3.10.0
@@ -4091,6 +4095,9 @@ packages:
   media-typer@1.1.1:
     resolution: {integrity: sha512-yz3xRaG20c6/BOzvYoDaGtPmGscs7YivItZEEqe6GbwNfHuxu9YNmvnEkMzKldAGY4/80pRcQRZSEnhquk9XuQ==}
     engines: {node: '>= 0.8'}
+
+  median-js-bridge@2.22.0:
+    resolution: {integrity: sha512-mAaG16WBs9NdnVjrEbh2Xr/6/HBRitij38ZsrhRD1FU/8esEBHGKeDYY1+SVSiRem2mYWoaYuEp+Ug+uvdzVLg==}
 
   memoize-one@5.2.1:
     resolution: {integrity: sha512-zYiwtZUcYyXKo/np96AGZAckk+FWWsUdJ3cHGGmld7+AhvcWmQyGCYUh1hc4Q/pkOhb65dQR/pqCyK0cOaHz4Q==}
@@ -9119,6 +9126,8 @@ snapshots:
   mdn-data@2.0.14: {}
 
   media-typer@1.1.1: {}
+
+  median-js-bridge@2.22.0: {}
 
   memoize-one@5.2.1: {}
 
