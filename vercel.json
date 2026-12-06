@@ -1,0 +1,10 @@
+{
+  "buildCommand": "pnpm --filter @workspace/iett-rota run build",
+  "outputDirectory": "artifacts/iett-rota/dist/public",
+  "rewrites": [
+    {
+      "source": "/(.*)",
+      "destination": "/index.html"
+    }
+  ]
+}
