@@ -155,7 +155,7 @@ const SOURCE_FILES: SourceFile[] = [
   { file: "ferry.json.gz", buildCommand: "pnpm --filter @workspace/scripts run build-ferry" },
 ];
 
-const DATA_DIR = path.resolve(__dirname, "../data");
+const DATA_DIR = path.resolve(__dirname, "data");
 
 let cached: Dataset | null = null;
 

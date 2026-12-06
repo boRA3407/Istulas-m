@@ -3,3 +3,4 @@
 - [Metro and ferry data sources](metro-ferry-data-sources.md) — Marmaray times are third-party estimates; Metro İstanbul and Şehir Hatları have separate source constraints.
 - [Place search](place-search.md) — tolerate misspellings in stop names; run public Nominatim venue searches only after explicit user action.
 - [Route geometry and walking](road-routing.md) — buses favor short distance and major roads without traffic closures; Metrobus stays stop-to-stop.
+- [Deployment topology](deployment-topology.md) — the web planner is hosted on Vercel and its API is hosted independently on Railway.
